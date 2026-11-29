@@ -14,7 +14,7 @@ export default function PublicHomePage(): React.JSX.Element {
   useEffect(() => {
     void Promise.all([
       customerPortalService.getBranding().then(setBranding),
-      api.get('/customer-portal/service-plans').then(response => setPlans(response.data.data || [])),
+      api.get('/customer-portal/service-plans').then(response => setPlans((response.data.data || []).filter((plan: PublicPlan) => plan.name.trim().toLowerCase() !== 'sme'))),
     ]).catch(() => undefined);
   }, []);
 
