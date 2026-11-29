@@ -52,12 +52,12 @@ export default function PublicHomePage(): React.JSX.Element {
   useEffect(() => {
     const serviceArea = Array.from(document.querySelectorAll<HTMLParagraphElement>('main p'))
       .find(element => element.textContent === 'Serving Oras, Eastern Samar');
-    if (serviceArea) serviceArea.textContent = 'Serving Eastern Samar';
+    if (serviceArea) serviceArea.textContent = 'Serving Eastern Samar · 🎄 Christmas Referral Promo';
 
     const introduction = Array.from(document.querySelectorAll<HTMLParagraphElement>('main p'))
       .find(element => element.textContent?.includes('secure online billing with PayMongo'));
     if (introduction) {
-      introduction.textContent = 'SolarNet provides high-speed internet connections, network installation, technical support, and secure online payments via QRPh, GCash, and participating banks, powered by PayMongo.';
+      introduction.textContent = 'SolarNet provides high-speed internet connections, network installation, technical support, and secure online payments via QRPh, GCash, and participating banks, powered by PayMongo. Refer a new customer from December 1, 2026 through January 31, 2027 and receive ₱500 per eligible referral.';
     }
 
     const footerDescription = Array.from(document.querySelectorAll<HTMLParagraphElement>('footer p'))
