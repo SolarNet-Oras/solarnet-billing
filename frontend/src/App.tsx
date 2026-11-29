@@ -13,6 +13,7 @@ import CustomerDetailPage from '@/pages/CustomerDetailPage';
 import { NetworkDevicesPage } from '@/pages/NetworkDevicesPage';
 import { ServicePlansPage } from '@/pages/ServicePlansPage';
 import InvoicesPage from '@/pages/InvoicesPage';
+import OtherServicesPage from '@/pages/OtherServicesPage';
 import OperationsLedgerPage from '@/pages/OperationsLedgerPage';
 import TicketsPage from '@/pages/TicketsPage';
 import ReportsPage from '@/pages/ReportsPage';
@@ -248,6 +249,7 @@ const App: React.FC = (): JSX.Element => {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/other-services" element={<ProtectedRoute allowedRoles={['super_admin','admin','office_admin']}><OtherServicesPage /></ProtectedRoute>} />
 
               {/* Default Route */}
               <Route path="/" element={/^(billing|attendance)\./i.test(window.location.hostname) ? <Navigate to="/dashboard" replace /> : <><PublicHomePage /><PublicWebsiteAssistant /></>} />

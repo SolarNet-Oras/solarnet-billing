@@ -1,0 +1,14 @@
+<?php
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+class OtherServiceInvoice extends Model
+{
+    use BelongsToTenant, HasUuids;
+    protected $fillable = ['tenant_id','customer_id','invoice_number','description','unit_price','quantity','total','issue_date','due_date','status','emailed_at'];
+    protected $casts = ['unit_price'=>'decimal:2','total'=>'decimal:2','issue_date'=>'date','due_date'=>'date','emailed_at'=>'datetime'];
+    public function customer() { return $this->belongsTo(Customer::class); }
+}

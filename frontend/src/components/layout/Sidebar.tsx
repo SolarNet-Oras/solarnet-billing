@@ -55,6 +55,7 @@ const navItems: NavItem[] = [
   { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
   { name: 'Customers', path: '/customers', icon: UserRound, permission: 'view-customers' },
   { name: 'Billing', path: '/billing', icon: PhilippinePeso, permission: 'view-invoices' },
+  { name: 'Other Services', path: '/other-services', icon: Package, roles: ['super_admin', 'admin', 'office_admin'] },
   { name: 'Remittances', path: '/remittances', icon: Banknote, roles: ['collector', 'super_admin', 'admin', 'cashier', 'office_admin'] },
   { name: 'Collection Monitoring', path: '/collection-monitoring', icon: MapPinned, roles: ['super_admin', 'admin', 'office_admin'] },
   { name: 'Daily Operations', path: '/operations', icon: WalletCards, permission: 'view-payments' },
@@ -89,7 +90,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const { theme, resolvedTheme, toggleTheme } = useTheme();
   const [branding, setBranding] = React.useState({ name: 'Solarnet Internet', logo_url: '' });
   const tenantWorkspace = window.location.hostname.toLowerCase() === 'app.solarnetportal.com';
-  const tenantCanaryPaths = new Set(['/dashboard','/customers','/billing','/operations','/staff-attendance','/staff-leave','/financial-monitoring','/service-plans','/unregistered-clients','/tickets','/sms-advisories','/network-devices','/reports','/install-staff-app','/subscription','/settings','/tenant-staff']);
+  const tenantCanaryPaths = new Set(['/dashboard','/customers','/billing','/other-services','/operations','/staff-attendance','/staff-leave','/financial-monitoring','/service-plans','/unregistered-clients','/tickets','/sms-advisories','/network-devices','/reports','/install-staff-app','/subscription','/settings','/tenant-staff']);
 
   React.useEffect(() => {
     const loadBranding = (): void => {

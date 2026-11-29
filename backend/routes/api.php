@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\HsgqOltController;
 use App\Http\Controllers\Api\V1\OltSnmpController;
 use App\Http\Controllers\Api\V1\HistoricalCleanupController;
 use App\Http\Controllers\Api\V1\InvoiceController;
+use App\Http\Controllers\Api\V1\OtherServiceInvoiceController;
 use App\Http\Controllers\Api\V1\IpIntelligenceController;
 use App\Http\Controllers\Api\V1\OnuRemoteAccessController;
 use App\Http\Controllers\Api\V1\FinancialEntryController;
@@ -439,6 +440,10 @@ Route::prefix('v1')->group(function () {
         Route::post('invoices/{id}/mark-sent', [InvoiceController::class, 'markAsSent'])->middleware('permission:edit-invoices');
         Route::delete('invoices/{id}', [InvoiceController::class, 'destroy'])->middleware('permission:delete-invoices');
         Route::post('invoices/{id}/payments', [InvoiceController::class, 'recordPayment'])->middleware('permission:create-payments');
+        Route::middleware('role:super_admin|admin|office_admin')->prefix('other-services')->group(function () {
+            Route::get('statements', [OtherServiceInvoiceController::class, 'index']);
+            Route::post('statements', [OtherServiceInvoiceController::class, 'store']);
+        });
         
         // Payment routes (require permission)
         Route::middleware(['permission:view-payments'])->group(function () {

@@ -176,6 +176,14 @@ const CustomersPage: React.FC = () => {
     }
   };
 
+  const printDueCustomers = (): void => {
+    const rows = sortedCustomers.map((customer) => `<tr><td>${customer.account_number}</td><td>${customer.full_name}</td><td>${monthlyDueDateLabel(customer.billing_cycle_day ?? null)}</td><td>${customer.contact_number || ''}</td><td>${customer.address || ''}</td><td>${customer.service_plan?.name || 'No plan'}</td><td>${customer.status}</td><td>₱${Number(customer.monthly_fee || customer.service_plan?.price || 0).toLocaleString('en-PH')}</td></tr>`).join('');
+    const popup = window.open('', '_blank', 'noopener,noreferrer');
+    if (!popup) return;
+    popup.document.write(`<html><head><title>Customers by due date</title><style>body{font-family:Arial;padding:24px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #bbb;padding:6px;text-align:left}th{background:#eee}</style></head><body><h1>Customers by due date</h1><p>Filter: ${dueDayFilter === 'today' ? 'Due today' : dueDayFilter === 'all' ? 'All due days' : `Due day ${dueDayFilter}`} · Printed ${new Date().toLocaleString('en-PH')}</p><table><thead><tr><th>Account Number</th><th>Name</th><th>Due Date</th><th>Contact</th><th>Address</th><th>Service Plan</th><th>Status</th><th>Monthly Fee</th></tr></thead><tbody>${rows}</tbody></table></body></html>`);
+    popup.document.close(); popup.focus(); popup.print();
+  };
+
   const closeCustomerUpdateImport = (): void => {
     setCustomerUpdateImportOpen(false);
     setCustomerUpdateImportPreview(null);
@@ -425,6 +433,7 @@ const CustomersPage: React.FC = () => {
               <Download className="h-4 w-4" />
               {exportingPdf ? 'Preparing PDF…' : 'Download Missing Data PDF'}
             </button>
+            <button type="button" onClick={printDueCustomers} disabled={loading || sortedCustomers.length === 0} className="inline-flex items-center gap-2 px-4 py-2 border border-primary/40 text-primary bg-primary/5 rounded-md hover:bg-primary/10 disabled:opacity-60">Print due customers</button>
             <button
               type="button"
               onClick={() => { setClientSetupOpen(true); setError(''); }}
