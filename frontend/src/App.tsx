@@ -41,6 +41,7 @@ import StaffAppInstallPage from '@/pages/StaffAppInstallPage';
 import LegalPage from '@/pages/LegalPage';
 import SmsAdvisoryPage from '@/pages/SmsAdvisoryPage';
 import InvoiceQuickPayPage from '@/pages/InvoiceQuickPayPage';
+import PublicOtherServicePayPage from '@/pages/PublicOtherServicePayPage';
 import StaffPasswordResetPage from '@/pages/StaffPasswordResetPage';
 import StaffSignupPage from '@/pages/StaffSignupPage';
 import StaffProfilePage from '@/pages/StaffProfilePage';
@@ -231,6 +232,7 @@ const App: React.FC = (): JSX.Element => {
               <Route path="/customer/login" element={<CustomerLoginPage />} />
               <Route path="/customer/preview" element={<CustomerGuestPreviewPage />} />
               <Route path="/pay/:token" element={<InvoiceQuickPayPage />} />
+              <Route path="/other-services/pay/:id" element={<PublicOtherServicePayPage />} />
               <Route path="/customer/dashboard" element={<CustomerDashboardPage />} />
               <Route path="/customer/billing" element={<CustomerBillingPage />} />
               <Route path="/customer/change-password" element={<CustomerChangePasswordPage />} />

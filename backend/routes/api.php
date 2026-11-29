@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\V1\OperationsMapController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\PaymentTransferController;
 use App\Http\Controllers\Api\V1\PublicInvoicePaymentController;
+use App\Http\Controllers\Api\V1\PublicOtherServiceController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\RemittanceController;
 use App\Http\Controllers\Api\V1\CollectionPlannerController;
@@ -613,7 +614,7 @@ Route::prefix('v1')->group(function () {
 
         // Email payment links are HMAC-signed, invoice-scoped and intentionally
         // expose no customer dashboard or reusable portal session.
-        Route::prefix('pay/{token}')->middleware('throttle:30,1')->group(function () {
+Route::prefix('pay/{token}')->middleware('throttle:30,1')->group(function () {
             Route::get('/', [PublicInvoicePaymentController::class, 'show']);
             Route::post('gcash', [PublicInvoicePaymentController::class, 'gcash']);
             Route::post('gcash/reconcile', [PublicInvoicePaymentController::class, 'reconcileGcash']);
@@ -659,3 +660,4 @@ Route::prefix('v1')->group(function () {
         });
     });
 });
+Route::get('public/other-services/{id}', [PublicOtherServiceController::class, 'show'])->middleware('throttle:30,1');

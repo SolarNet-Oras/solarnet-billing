@@ -37,7 +37,7 @@ class OtherServiceInvoiceController extends Controller
 
     private function sendStatementEmail(OtherServiceInvoice $invoice, Customer $customer): void
     {
-        $payUrl = url('/customer/login?statement='.rawurlencode($invoice->invoice_number));
+        $payUrl = url('/other-services/pay/'.rawurlencode($invoice->id));
         Mail::raw("Dear {$customer->full_name},\n\nPlease find your SolarNet Other Services Statement of Account below.\n\nStatement No.: {$invoice->invoice_number}\nService: {$invoice->description}\nPrice per piece: PHP ".number_format((float)$invoice->unit_price,2)."\nQuantity: {$invoice->quantity}\nAmount due: PHP ".number_format((float)$invoice->total,2)."\nDue date: {$invoice->due_date->format('F j, Y')}\nStatus: ".strtoupper($invoice->status)."\n\nPAY NOW: {$payUrl}\n\nThis statement is separate from your monthly internet billing statement. Pay securely through the available PayMongo options or pay cash through an authorized SolarNet representative. Cash payments remain subject to office liquidation.\n\nSincerely,\nSolarNet Billing", function ($mail) use ($customer, $invoice) { $mail->to($customer->email)->subject('SolarNet Other Services Statement of Account - '.$invoice->invoice_number); });
     }
 
