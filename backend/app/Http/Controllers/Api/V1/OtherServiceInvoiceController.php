@@ -20,10 +20,25 @@ class OtherServiceInvoiceController extends Controller
         $dueDate = $data['due_date'] ?? $month->copy()->day(min(30, $month->daysInMonth))->toDateString();
         $invoice = OtherServiceInvoice::create(array_merge($data, ['service_month'=>$month->toDateString(), 'due_date'=>$dueDate, 'invoice_number'=>'OS-'.now()->format('Ym').'-'.strtoupper(Str::random(6)), 'total'=>$total, 'paid_amount'=>0, 'balance'=>$total, 'issue_date'=>now()->toDateString(), 'status'=>'unpaid']));
         if ($customer->email) {
-            Mail::raw("Dear {$customer->full_name},\n\nPlease find your SolarNet Other Services Statement of Account below.\n\nStatement No.: {$invoice->invoice_number}\nService: {$invoice->description}\nPrice per piece: PHP ".number_format((float)$invoice->unit_price,2)."\nQuantity: {$invoice->quantity}\nAmount due: PHP ".number_format($total,2)."\nDue date: {$invoice->due_date->format('F j, Y')}\nStatus: UNPAID\n\nThis statement is separate from your monthly internet billing statement. Payment may be made through the available PayMongo payment options or in cash through an authorized SolarNet representative. Cash payments remain subject to office liquidation.\n\nSincerely,\nSolarNet Billing", function ($mail) use ($customer, $invoice) { $mail->to($customer->email)->subject('SolarNet Other Services Statement of Account - '.$invoice->invoice_number); });
+            $this->sendStatementEmail($invoice, $customer);
             $invoice->forceFill(['emailed_at'=>now()])->save();
         }
         return response()->json(['message'=>'Other-services statement created and emailed when a customer email is available.','invoice'=>$invoice->load('customer')], 201);
+    }
+
+    public function resend(string $id)
+    {
+        $invoice = OtherServiceInvoice::with('customer')->findOrFail($id);
+        abort_if(blank($invoice->customer?->email), 422, 'Customer has no email address.');
+        $this->sendStatementEmail($invoice, $invoice->customer);
+        $invoice->forceFill(['emailed_at' => now()])->save();
+        return response()->json(['message' => 'Other-services statement resent with Pay Now instructions.', 'invoice' => $invoice->fresh('customer')]);
+    }
+
+    private function sendStatementEmail(OtherServiceInvoice $invoice, Customer $customer): void
+    {
+        $payUrl = url('/customer/login?statement='.rawurlencode($invoice->invoice_number));
+        Mail::raw("Dear {$customer->full_name},\n\nPlease find your SolarNet Other Services Statement of Account below.\n\nStatement No.: {$invoice->invoice_number}\nService: {$invoice->description}\nPrice per piece: PHP ".number_format((float)$invoice->unit_price,2)."\nQuantity: {$invoice->quantity}\nAmount due: PHP ".number_format((float)$invoice->total,2)."\nDue date: {$invoice->due_date->format('F j, Y')}\nStatus: ".strtoupper($invoice->status)."\n\nPAY NOW: {$payUrl}\n\nThis statement is separate from your monthly internet billing statement. Pay securely through the available PayMongo options or pay cash through an authorized SolarNet representative. Cash payments remain subject to office liquidation.\n\nSincerely,\nSolarNet Billing", function ($mail) use ($customer, $invoice) { $mail->to($customer->email)->subject('SolarNet Other Services Statement of Account - '.$invoice->invoice_number); });
     }
 
     public function recordPayment(Request $request, string $id)

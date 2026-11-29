@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { otherServiceService } from '@/services/otherServiceService';
 import customerService from '@/services/customerService';
 
@@ -27,7 +28,7 @@ export default function OtherServicesPage() {
     } catch (error: any) { setMessage(error?.response?.data?.message || 'Unable to create statement.'); }
   };
   return <main className="space-y-6 p-4 sm:p-6">
-    <div><h1 className="text-2xl font-bold">Other Services</h1><p className="text-sm text-muted-foreground">Separate statements for non-internet services. Select the recurring service month; the due date is every 30th.</p></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-2xl font-bold">Other Services</h1><p className="text-sm text-muted-foreground">Separate statements for non-internet services. Select the recurring service month; the due date is every 30th.</p></div><Link to="/dashboard" className="rounded-md border px-4 py-2 text-sm font-semibold hover:bg-muted">← Back to main page</Link></div>
     <form onSubmit={submit} className="grid gap-3 rounded-xl border bg-card p-4 md:grid-cols-2">
       <select required value={form.customer_id} onChange={e => setForm({ ...form, customer_id: e.target.value })} className="rounded-md border bg-background p-2"><option value="">Select customer</option>{customers.map(c => <option key={c.id} value={c.id}>{c.full_name} · {c.account_number}</option>)}</select>
       <select required value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className="rounded-md border bg-background p-2"><option value="">Select service</option>{serviceOptions.map(item => <option key={item}>{item}</option>)}</select>
@@ -38,6 +39,6 @@ export default function OtherServicesPage() {
       <div className="flex items-center justify-between rounded-md bg-muted p-2 font-semibold">Total: ₱{total.toFixed(2)}<button type="submit" className="rounded-md bg-primary px-4 py-2 text-primary-foreground">Add Other Service</button></div>
       {message && <p className="md:col-span-2 text-sm">{message}</p>}
     </form>
-    <section className="rounded-xl border bg-card p-4"><h2 className="mb-3 font-semibold">Separate statements</h2><div className="overflow-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">Statement</th><th className="p-2">Customer</th><th className="p-2">Service month</th><th className="p-2">Description</th><th className="p-2">Total</th><th className="p-2">Status</th></tr></thead><tbody>{rows.map(r => <tr key={r.id} className="border-b"><td className="p-2">{r.invoice_number}</td><td className="p-2">{r.customer?.full_name}</td><td className="p-2">{r.service_month}</td><td className="p-2">{r.description}</td><td className="p-2">₱{Number(r.total).toFixed(2)}</td><td className="p-2">{r.status}</td></tr>)}</tbody></table></div></section>
+    <section className="rounded-xl border bg-card p-4"><h2 className="mb-3 font-semibold">Separate statements</h2><div className="overflow-auto"><table className="w-full text-sm"><thead><tr className="border-b text-left"><th className="p-2">Statement</th><th className="p-2">Customer</th><th className="p-2">Service month</th><th className="p-2">Description</th><th className="p-2">Total</th><th className="p-2">Status</th><th className="p-2">Action</th></tr></thead><tbody>{rows.map(r => <tr key={r.id} className="border-b"><td className="p-2">{r.invoice_number}</td><td className="p-2">{r.customer?.full_name}</td><td className="p-2">{r.service_month}</td><td className="p-2">{r.description}</td><td className="p-2">₱{Number(r.total).toFixed(2)}</td><td className="p-2">{r.status}</td><td className="p-2"><button onClick={() => void otherServiceService.resend(r.id).then(() => setMessage('Statement resent with Pay Now instructions.')).catch(() => setMessage('Unable to resend statement.'))} className="rounded-md border px-2 py-1 text-xs font-semibold">Resend email</button></td></tr>)}</tbody></table></div></section>
   </main>;
 }

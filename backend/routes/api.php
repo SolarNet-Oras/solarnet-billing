@@ -444,6 +444,7 @@ Route::prefix('v1')->group(function () {
             Route::get('statements', [OtherServiceInvoiceController::class, 'index']);
             Route::post('statements', [OtherServiceInvoiceController::class, 'store']);
             Route::post('statements/{id}/payments', [OtherServiceInvoiceController::class, 'recordPayment']);
+            Route::post('statements/{id}/resend', [OtherServiceInvoiceController::class, 'resend']);
             Route::post('statements/{id}/liquidate-cash', [OtherServiceInvoiceController::class, 'liquidateCash']);
         });
         
