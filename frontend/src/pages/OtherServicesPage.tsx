@@ -2,7 +2,7 @@ import React from 'react';
 import { otherServiceService } from '@/services/otherServiceService';
 import customerService from '@/services/customerService';
 
-const serviceOptions = ['Installation fee', 'Router/ONU', 'Labor/service call', 'Equipment rental', 'Other service'];
+const serviceOptions = ['Installation fee', 'Router/ONU', 'Labor/service call', 'Equipment rental', 'Pole Rental', 'Other service'];
 
 export default function OtherServicesPage() {
   const now = new Date();
