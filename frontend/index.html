@@ -91,6 +91,20 @@
         if (brand) brand.replaceWith(logo);
       })();
     </script>
+    <script>
+      (() => {
+        const root = document.getElementById('root');
+        if (!root || document.getElementById('solarnet-boot-screen')) return;
+        const boot = document.createElement('div');
+        boot.id = 'solarnet-boot-screen';
+        boot.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(145deg,#eaf8ff,#54b9f5 48%,#0874d1);font-family:Arial,sans-serif;text-align:center;color:#082d72';
+        boot.innerHTML = '<div style="width:min(100%,720px);padding:42px 28px;border-radius:28px;background:rgba(255,255,255,.86);box-shadow:0 24px 70px rgba(3,76,155,.33)"><img src="/solarnet-loading-logo.png" alt="SolarNet" style="display:block;width:min(100%,280px);height:auto;margin:0 auto 18px;border-radius:50%"><div style="font-size:clamp(26px,5vw,48px);font-weight:800;font-style:italic">Loading...</div><div style="margin:24px auto 14px;max-width:500px;height:22px;overflow:hidden;border:5px solid #087de0;border-radius:99px;background:#eaf3fb"><div style="height:100%;width:58%;border-radius:99px;background:linear-gradient(90deg,#0068ff,#24d7ff,#0068ff);background-size:200% 100%;animation:solarnet-boot-progress 1.4s linear infinite"></div></div><p style="margin:0;font-size:18px;font-weight:700;letter-spacing:.08em">Please wait...</p><p style="margin:24px 0 0;font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#315b99">Fast internet · Reliable connection · Affordable service</p></div><style>@keyframes solarnet-boot-progress{to{background-position:200% 0}}</style>';
+        document.body.appendChild(boot);
+        const remove = () => { if (root.children.length > 0 && root.firstElementChild !== boot) boot.remove(); };
+        window.addEventListener('load', () => setTimeout(remove, 350));
+        setTimeout(remove, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
