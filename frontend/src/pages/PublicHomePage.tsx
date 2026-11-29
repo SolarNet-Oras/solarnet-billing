@@ -29,12 +29,13 @@ export default function PublicHomePage(): React.JSX.Element {
     if (now > end) return;
     const overlay = document.createElement('div');
     overlay.className = 'fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4';
-    overlay.innerHTML = '<div class="relative max-h-[92vh] max-w-3xl overflow-auto rounded-2xl bg-white p-2 shadow-2xl"><button aria-label="Close promotion" class="absolute right-3 top-3 z-10 rounded-full bg-black/70 px-3 py-1 text-xl font-bold text-white">×</button><img src="/christmas-referral-promo-2026.jpg" alt="SolarNet Christmas Promo: ₱500 per referral" fetchpriority="high" decoding="async" class="max-h-[86vh] w-auto rounded-xl object-contain" /></div>';
+    overlay.innerHTML = '<div class="relative max-h-[92vh] max-w-3xl overflow-auto rounded-2xl bg-white p-2 shadow-2xl"><button aria-label="Close promotion" class="promo-close pointer-events-none absolute right-3 top-3 z-10 rounded-full bg-black/70 px-3 py-1 text-xl font-bold text-white opacity-0 transition-opacity">×</button><img src="/christmas-referral-promo-2026.jpg" alt="SolarNet Christmas Promo: ₱500 per referral" fetchpriority="high" decoding="async" class="max-h-[86vh] w-auto rounded-xl object-contain" /></div>';
     document.body.appendChild(overlay);
     const close = () => overlay.remove();
-    overlay.querySelector('button')?.addEventListener('click', close);
+    const button = overlay.querySelector<HTMLButtonElement>('button');
+    const unlock = window.setTimeout(() => { button?.classList.remove('pointer-events-none', 'opacity-0'); button?.addEventListener('click', close, { once: true }); }, 10000);
     const timer = window.setTimeout(close, 30000);
-    return () => { window.clearTimeout(timer); overlay.remove(); };
+    return () => { window.clearTimeout(unlock); window.clearTimeout(timer); overlay.remove(); };
   }, []);
 
   useEffect(() => {
