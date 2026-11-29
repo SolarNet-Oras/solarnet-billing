@@ -222,7 +222,7 @@ export default function SignupPage() {
               </p>
             </div>
             <div className="space-y-3 text-sm">
-              {['Symmetric fiber speeds', 'Static IPs available', '24/7 local support', 'No installation fee this month'].map((t) => (
+              {['Symmetric fiber speeds', 'Static IPs available', '24/7 local support', '₱500 per referral · December Promo'].map((t) => (
                 <div key={t} className="flex items-center gap-2 text-slate-300">
                   <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                   <span>{t}</span>
