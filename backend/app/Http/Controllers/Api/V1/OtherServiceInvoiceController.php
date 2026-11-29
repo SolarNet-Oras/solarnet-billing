@@ -13,11 +13,12 @@ class OtherServiceInvoiceController extends Controller
     public function index() { return response()->json(['data'=>OtherServiceInvoice::with('customer:id,full_name,account_number,email')->latest()->paginate(50)]); }
     public function store(Request $request)
     {
-        $data = $request->validate(['customer_id'=>'required|uuid','description'=>'required|string|max:500','unit_price'=>'required|numeric|min:0.01','quantity'=>'required|integer|min:1|max:100000','due_date'=>'nullable|date']);
+        $data = $request->validate(['customer_id'=>'required|uuid','description'=>'required|string|max:500','unit_price'=>'required|numeric|min:0.01','quantity'=>'required|integer|min:1|max:100000','service_month'=>'required|date_format:Y-m','due_date'=>'nullable|date']);
         $customer = Customer::findOrFail($data['customer_id']);
         $total = round((float)$data['unit_price'] * (int)$data['quantity'], 2);
-        $dueDate = $data['due_date'] ?? now()->copy()->day(min(30, now()->daysInMonth))->toDateString();
-        $invoice = OtherServiceInvoice::create(array_merge($data, ['due_date'=>$dueDate, 'invoice_number'=>'OS-'.now()->format('Ym').'-'.strtoupper(Str::random(6)), 'total'=>$total, 'paid_amount'=>0, 'balance'=>$total, 'issue_date'=>now()->toDateString(), 'status'=>'unpaid']));
+        $month = \Carbon\Carbon::createFromFormat('Y-m', $data['service_month'])->startOfMonth();
+        $dueDate = $data['due_date'] ?? $month->copy()->day(min(30, $month->daysInMonth))->toDateString();
+        $invoice = OtherServiceInvoice::create(array_merge($data, ['service_month'=>$month->toDateString(), 'due_date'=>$dueDate, 'invoice_number'=>'OS-'.now()->format('Ym').'-'.strtoupper(Str::random(6)), 'total'=>$total, 'paid_amount'=>0, 'balance'=>$total, 'issue_date'=>now()->toDateString(), 'status'=>'unpaid']));
         if ($customer->email) {
             Mail::raw("Dear {$customer->full_name},\n\nPlease find your SolarNet Other Services Statement of Account below.\n\nStatement No.: {$invoice->invoice_number}\nService: {$invoice->description}\nPrice per piece: PHP ".number_format((float)$invoice->unit_price,2)."\nQuantity: {$invoice->quantity}\nAmount due: PHP ".number_format($total,2)."\nDue date: {$invoice->due_date->format('F j, Y')}\nStatus: UNPAID\n\nThis statement is separate from your monthly internet billing statement. Payment may be made through the available PayMongo payment options or in cash through an authorized SolarNet representative. Cash payments remain subject to office liquidation.\n\nSincerely,\nSolarNet Billing", function ($mail) use ($customer, $invoice) { $mail->to($customer->email)->subject('SolarNet Other Services Statement of Account - '.$invoice->invoice_number); });
             $invoice->forceFill(['emailed_at'=>now()])->save();
