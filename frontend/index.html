@@ -77,6 +77,20 @@
     <div id="root"><div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 18% 15%,#fff6c7 0,#fff6c700 20%),linear-gradient(145deg,#eaf8ff 0%,#54b9f5 48%,#0874d1 100%);font-family:Arial,sans-serif;text-align:center;color:#082d72"><div style="width:min(100%,720px);padding:42px 28px;border-radius:28px;background:#ffffffd9;box-shadow:0 24px 70px #034c9b55;backdrop-filter:blur(8px)"><div style="font-size:clamp(36px,8vw,74px);font-weight:900;letter-spacing:-.06em;color:#123d91;text-shadow:0 3px 0 #fff">Solar<span style="color:#087de0">Net</span></div><div style="margin:8px auto 26px;width:180px;height:7px;border-radius:99px;background:#ffd21a;box-shadow:0 0 18px #ffd21a99"></div><div style="font-size:clamp(26px,5vw,48px);font-weight:800;font-style:italic">Loading…</div><div style="margin:24px auto 14px;max-width:500px;height:22px;overflow:hidden;border:5px solid #087de0;border-radius:99px;background:#eaf3fb;box-shadow:0 0 16px #087de099"><div style="height:100%;width:58%;border-radius:99px;background:linear-gradient(90deg,#0068ff,#24d7ff,#0068ff);background-size:200% 100%;animation:solarnet-loading 1.4s linear infinite"></div></div><p style="margin:0;font-size:18px;font-weight:700;letter-spacing:.08em">Please wait…</p><p style="margin:24px 0 0;font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#315b99">Fast internet · Reliable connection · Affordable service</p></div><style>@keyframes solarnet-loading{to{background-position:200% 0}}</style></div>
     </div>
     <noscript><div style="padding:24px;font-family:Arial,sans-serif">JavaScript must be enabled to use the SolarNet Customer Portal.</div></noscript>
+    <script>
+      (() => {
+        const root = document.getElementById('root');
+        const shell = root?.firstElementChild;
+        if (!shell || shell.querySelector('[data-solarnet-loading-logo]')) return;
+        const logo = document.createElement('img');
+        logo.src = '/solarnet-loading-logo.png';
+        logo.alt = 'SolarNet';
+        logo.dataset.solarnetLoadingLogo = 'true';
+        logo.style.cssText = 'display:block;width:min(100%,280px);height:auto;margin:0 auto 18px;border-radius:50%;box-shadow:0 12px 30px #034c9b44';
+        const brand = shell.querySelector('div > div');
+        if (brand) brand.replaceWith(logo);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
