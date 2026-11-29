@@ -5,7 +5,9 @@ import customerService from '@/services/customerService';
 export default function OtherServicesPage() {
   const [customers, setCustomers] = React.useState<any[]>([]);
   const [rows, setRows] = React.useState<any[]>([]);
-  const [form, setForm] = React.useState({customer_id:'',description:'',unit_price:'',quantity:'1',due_date:new Date().toISOString().slice(0,10)});
+  const monthEnd = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+  const defaultDue = new Date(); defaultDue.setDate(Math.min(30, monthEnd));
+  const [form, setForm] = React.useState({customer_id:'',description:'',unit_price:'',quantity:'1',due_date:defaultDue.toISOString().slice(0,10)});
   const [message, setMessage] = React.useState('');
   const total = (Number(form.unit_price)||0) * (Number(form.quantity)||0);
   const load = React.useCallback(async()=>{ const [c,s] = await Promise.all([customerService.getCustomers({per_page:500}), otherServiceService.list()]); setCustomers((c as any).data || (c as any).customers || []); setRows(s.data?.data || s.data || []); },[]);

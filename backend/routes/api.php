@@ -443,6 +443,8 @@ Route::prefix('v1')->group(function () {
         Route::middleware('role:super_admin|admin|office_admin')->prefix('other-services')->group(function () {
             Route::get('statements', [OtherServiceInvoiceController::class, 'index']);
             Route::post('statements', [OtherServiceInvoiceController::class, 'store']);
+            Route::post('statements/{id}/payments', [OtherServiceInvoiceController::class, 'recordPayment']);
+            Route::post('statements/{id}/liquidate-cash', [OtherServiceInvoiceController::class, 'liquidateCash']);
         });
         
         // Payment routes (require permission)
