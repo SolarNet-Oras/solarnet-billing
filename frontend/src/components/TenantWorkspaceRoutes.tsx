@@ -28,6 +28,7 @@ export default function TenantWorkspaceRoutes(): React.JSX.Element {
   const signedIn = Boolean(sessionStorage.getItem(SAAS_TENANT_TOKEN_KEY));
   return <Routes>
     <Route path="/" element={signedIn ? <Navigate to="/dashboard" replace /> : <SaasAppPage />} />
+    <Route path="/verify-application" element={<SaasAppPage />} />
     <Route path="/dashboard" element={protect(<NewDashboardPage />)} />
     <Route path="/customers" element={protect(<CustomersPage />)} />
     <Route path="/customers/new" element={protect(<CreateCustomerPage />)} />
