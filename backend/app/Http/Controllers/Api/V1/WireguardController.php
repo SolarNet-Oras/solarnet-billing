@@ -30,25 +30,29 @@ class WireguardController extends Controller
         return response()->json(['success' => true, 'message' => 'WireGuard peer profile saved. No router or VPS configuration was changed.', 'data' => $peer->load('router:id,name,host,connection_status')], 201);
     }
 
-    public function update(Request $request, WireguardPeer $peer): JsonResponse
+    public function update(Request $request, string $peer): JsonResponse
     {
+        $peer = $this->resolvePeer($peer);
         $peer->update($this->validated($request, $peer));
         return response()->json(['success' => true, 'message' => 'WireGuard peer profile updated. No network configuration was changed.', 'data' => $peer->fresh()->load('router:id,name,host,connection_status')]);
     }
 
-    public function destroy(WireguardPeer $peer): JsonResponse
+    public function destroy(string $peer): JsonResponse
     {
+        $peer = $this->resolvePeer($peer);
         $peer->delete();
         return response()->json(['success' => true, 'message' => 'WireGuard inventory record deleted. RouterOS and VPS configuration were left untouched.']);
     }
 
-    public function scripts(WireguardPeer $peer): JsonResponse
+    public function scripts(string $peer): JsonResponse
     {
+        $peer = $this->resolvePeer($peer);
         return response()->json(['success' => true, 'data' => $this->wireguard->scripts($peer)]);
     }
 
-    public function inspect(WireguardPeer $peer): JsonResponse
+    public function inspect(string $peer): JsonResponse
     {
+        $peer = $this->resolvePeer($peer);
         $result = $this->mikrotik->wireguardPeerStatus($peer->router, $peer->interface_name, $peer->server_public_key);
         if (! $result['success']) {
             $peer->update(['last_tested_at' => now(), 'last_test_status' => 'failed', 'last_error' => $result['message']]);
@@ -59,14 +63,21 @@ class WireguardController extends Controller
         return response()->json(['success' => true, 'message' => $data['latest_handshake'] ? 'RouterOS reports a WireGuard handshake.' : 'Peer exists, but RouterOS has not reported a handshake yet.', 'data' => $data]);
     }
 
-    public function test(WireguardPeer $peer): JsonResponse
+    public function test(string $peer): JsonResponse
     {
+        $peer = $this->resolvePeer($peer);
         $target = explode('/', $peer->server_tunnel_address, 2)[0];
         $result = $this->mikrotik->ping($peer->router, $target, 4);
         $received = collect($result['rows'] ?? [])->filter(fn (array $row) => isset($row['time']))->count();
         $ok = ($result['success'] ?? false) && $received > 0;
         $peer->update(['last_tested_at' => now(), 'last_test_status' => $ok ? 'connected' : 'failed', 'last_error' => $ok ? null : ($result['message'] ?? 'No tunnel ping reply received.')]);
         return response()->json(['success' => $ok, 'message' => $ok ? "Tunnel reached {$target} ({$received}/4 replies)." : "Tunnel did not reach {$target}.", 'data' => ['target' => $target, 'received' => $received, 'rows' => $result['rows'] ?? []]], $ok ? 200 : 422);
+    }
+
+    /** Resolve after tenant middleware establishes the current workspace. */
+    private function resolvePeer(string $id): WireguardPeer
+    {
+        return WireguardPeer::query()->findOrFail($id);
     }
 
     private function validated(Request $request, ?WireguardPeer $peer = null): array
