@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\PaymentRefund;
 use App\Models\PaymongoCheckout;
 use App\Models\Remittance;
+use App\Models\Setting;
 use App\Models\StaffCashAdvance;
 use App\Models\StaffPayrollDisbursement;
 use App\Models\User;
@@ -431,6 +432,7 @@ class FinancialMonitoringService
                     || filled($entry->provider_transaction_id)
                     || $entry->category === 'tenant_cashout');
         })->map(fn (FinancialEntry $entry): array => [
+            'id' => $entry->id,
             'date' => $entry->entry_date?->toDateString(),
             'category' => $entry->category ?: 'PayMongo outflow',
             'description' => $entry->description,
@@ -440,6 +442,10 @@ class FinancialMonitoringService
             'reference' => $entry->provider_reference_number ?: $entry->reference,
             'recorder' => $entry->recorder?->name,
             'notes' => $entry->notes,
+            'classification' => $effect($entry) === 'transfer' ? 'internal_transfer' : 'expense',
+            'destination_wallet' => $entry->destination_wallet,
+            'can_complete_internal_transfer' => $effect($entry) === 'expense'
+                && strtolower(trim((string) $entry->category)) === 'paymongo send funds',
         ])->values();
 
         $cashTotal = self::rounded((float) $payments->where('channel', 'cash')->sum('amount'));
@@ -450,7 +456,15 @@ class FinancialMonitoringService
         $expenseTotal = self::rounded((float) $expenseRows->sum('amount'));
         $operatingProfit = self::rounded($revenue - $expenseTotal - $paymongoFees);
         $paymongoOutflowTotal = self::rounded((float) $paymongoOutflows->sum('amount'));
-        $cashMovement = self::rounded($operatingProfit - $paymongoOutflowTotal);
+        $paymongoExternalExpenseTotal = self::rounded((float) $paymongoOutflows
+            ->where('classification', 'expense')
+            ->sum('amount'));
+        $paymongoInternalTransferTotal = self::rounded((float) $paymongoOutflows
+            ->where('classification', 'internal_transfer')
+            ->sum('amount'));
+        // A transfer to SolarNet's own BPI/Landbank account changes wallet
+        // location, not company profit or total company cash.
+        $cashMovement = self::rounded($operatingProfit - $paymongoExternalExpenseTotal);
 
         $improvements = [];
         if ($summary['flow']['collection_rate_percent'] !== null && $summary['flow']['collection_rate_percent'] < 90) {
@@ -498,7 +512,13 @@ class FinancialMonitoringService
             ],
             'paymongo_outflows' => [
                 'total' => $paymongoOutflowTotal,
+                'external_expense_total' => $paymongoExternalExpenseTotal,
+                'internal_transfer_total' => $paymongoInternalTransferTotal,
                 'rows' => $paymongoOutflows->all(),
+            ],
+            'enabled_wallets' => [
+                'bpi' => (bool) Setting::get('payments.bpi_enabled', true),
+                'landbank' => (bool) Setting::get('payments.landbank_enabled', true),
             ],
             'profit' => [
                 'revenue' => $revenue,

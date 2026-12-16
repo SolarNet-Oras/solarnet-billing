@@ -527,6 +527,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('role:super_admin|admin|cashier|accounting');
         Route::get('financial-monitoring/report', [FinancialMonitoringController::class, 'report'])
             ->middleware('role:super_admin|admin|cashier|accounting');
+        Route::post('financial-monitoring/paymongo-outflows/{id}/complete-internal-transfer', [FinancialMonitoringController::class, 'completePaymongoInternalTransfer'])
+            ->middleware('role:super_admin|admin|cashier|accounting');
         Route::post('financial-monitoring/archived-customers/{id}/restore', [FinancialMonitoringController::class, 'restoreArchivedCustomer'])
             ->middleware('role:super_admin');
 

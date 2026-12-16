@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Customer;
+use App\Models\FinancialEntry;
+use App\Models\MoneyFlowLog;
 use App\Services\FinancialMonitoringService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class FinancialMonitoringController extends Controller
 {
@@ -44,6 +47,92 @@ class FinancialMonitoringController extends Controller
         return response()->json([
             'data' => $monitoring->report($data['month'] ?? null),
         ]);
+    }
+
+    /**
+     * Complete a provider-confirmed PayMongo send-funds row as an internal
+     * transfer when the recipient is SolarNet's own BPI or Landbank account.
+     * The original provider debit remains auditable; this only classifies its
+     * destination so the receiving wallet is credited exactly once.
+     */
+    public function completePaymongoInternalTransfer(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate([
+            'destination_wallet' => ['required', 'in:bpi,landbank'],
+            'reference' => ['nullable', 'string', 'max:120'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $this->assertWalletEnabled($data['destination_wallet']);
+
+        $entry = DB::transaction(function () use ($request, $data, $id): FinancialEntry {
+            $entry = FinancialEntry::query()->lockForUpdate()->findOrFail($id);
+            $effect = $entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in');
+
+            abort_unless(
+                $entry->source_wallet === 'paymongo'
+                    && $effect === 'expense'
+                    && strtolower(trim((string) $entry->category)) === 'paymongo send funds',
+                422,
+                'Only an unclassified PayMongo Send Funds record can be completed as an internal transfer.',
+            );
+
+            $destination = $data['destination_wallet'];
+            $destinationLabel = $destination === 'bpi' ? 'BPI' : 'Landbank';
+            $note = sprintf(
+                '[Internal transfer completed %s by %s] PayMongo funds classified to %s%s%s.',
+                now('Asia/Manila')->toDateTimeString(),
+                $request->user()?->name ?: 'System user',
+                $destinationLabel,
+                filled($data['reference'] ?? null) ? ' · Reference '.trim($data['reference']) : '',
+                filled($data['notes'] ?? null) ? ' · '.trim($data['notes']) : '',
+            );
+
+            $entry->update([
+                'effect_type' => 'transfer',
+                'destination_wallet' => $destination,
+                'notes' => trim(($entry->notes ? $entry->notes."\n" : '').$note),
+            ]);
+
+            MoneyFlowLog::create([
+                'tenant_id' => $entry->tenant_id,
+                'event_type' => 'paymongo_internal_transfer_completed',
+                'source_type' => FinancialEntry::class,
+                'source_id' => $entry->id,
+                'amount' => $entry->amount,
+                'payment_method' => 'paymongo',
+                'effect_type' => 'transfer',
+                'source_wallet' => 'paymongo',
+                'destination_wallet' => $destination,
+                'occurred_at' => now('UTC'),
+                'recorded_by' => $request->user()?->id,
+                'metadata' => [
+                    'financial_entry_id' => $entry->id,
+                    'provider_transaction_id' => $entry->provider_transaction_id,
+                    'provider_reference_number' => $entry->provider_reference_number,
+                    'reference' => $data['reference'] ?? null,
+                    'notes' => $data['notes'] ?? null,
+                ],
+                'idempotency_key' => 'paymongo-internal-transfer:'.$entry->id,
+            ]);
+
+            return $entry->fresh('recorder:id,name');
+        });
+
+        return response()->json([
+            'message' => 'PayMongo funds classified as an internal transfer and added to the selected wallet.',
+            'data' => $entry,
+        ]);
+    }
+
+    private function assertWalletEnabled(string $wallet): void
+    {
+        if ($wallet === 'bpi' && ! (bool) \App\Models\Setting::get('payments.bpi_enabled', true)) {
+            abort(422, 'BPI is disabled in payment settings.');
+        }
+        if ($wallet === 'landbank' && ! (bool) \App\Models\Setting::get('payments.landbank_enabled', true)) {
+            abort(422, 'Landbank is disabled in payment settings.');
+        }
     }
 
     /** Restore an accidentally archived customer without altering any invoice. */
