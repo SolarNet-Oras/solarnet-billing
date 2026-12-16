@@ -96,6 +96,23 @@ Schedule::command('paymongo:reconcile-pending')
     ->timezone($tz)
     ->withoutOverlapping();
 
+// Every ten minutes â€” reconcile the last two Manila days of PayMongo
+// outgoing Send Funds history. Webhooks remain the fast path; this bounded
+// idempotent sweep records successful transfers when a webhook was delayed or
+// missed, and never changes provider state.
+Schedule::call(function (): void {
+    $today = \Illuminate\Support\Carbon::now('Asia/Manila');
+    \Illuminate\Support\Facades\Artisan::call('paymongo:sync-transfer-history', [
+        '--from' => $today->copy()->subDays(2)->toDateString(),
+        '--to' => $today->toDateString(),
+        '--execute' => true,
+        '--confirm' => 'IMPORT PAYMONGO TRANSFER HISTORY',
+    ]);
+})->name('paymongo:sync-recent-outflows')
+    ->everyTenMinutes()
+    ->timezone($tz)
+    ->withoutOverlapping();
+
 // Every minute — end controlled Safe QoS tests. A failed verification restores
 // only the original SolarNet-managed customer Simple Queue snapshot.
 Schedule::command('qos:complete-safe-tests')

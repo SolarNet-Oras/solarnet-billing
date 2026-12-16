@@ -109,6 +109,16 @@ class FinancialEntryController extends Controller
             'allocations.user:id,name',
         ])->whereBetween('work_date', [$start, $end])->latest('work_date')->get();
 
+        $paymongoOutflows = $entries->filter(function (FinancialEntry $entry): bool {
+            $effect = $entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in');
+
+            return $entry->source_wallet === 'paymongo'
+                && in_array($effect, ['expense', 'transfer'], true)
+                && (str_starts_with(strtolower((string) $entry->category), 'paymongo')
+                    || filled($entry->provider_transaction_id)
+                    || $entry->category === 'tenant_cashout');
+        })->values();
+
         return response()->json(['data' => [
             'period' => $period,
             'wallet_balance_as_of' => $balanceDate,
@@ -116,6 +126,7 @@ class FinancialEntryController extends Controller
             'cash_in' => $entries->filter(fn (FinancialEntry $entry) => ($entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in')) === 'cash_in')->values(),
             'transfers' => $entries->where('effect_type', 'transfer')->values(),
             'expenses' => $entries->filter(fn (FinancialEntry $entry) => ($entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in')) === 'expense')->values(),
+            'paymongo_outflows' => $paymongoOutflows,
             'wallets' => $wallets,
             'enabled_wallets' => [
                 'bpi' => (bool) Setting::get('payments.bpi_enabled', true),

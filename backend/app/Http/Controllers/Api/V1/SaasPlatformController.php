@@ -272,7 +272,11 @@ class SaasPlatformController extends Controller
             $locked=TenantCashoutRequest::whereKey($cashout->id)->lockForUpdate()->firstOrFail();
             abort_unless($locked->status==='pending',422,'This cash-out request is no longer pending.');
             $tenant=Tenant::findOrFail($locked->tenant_id);app(CurrentTenant::class)->set($tenant);
-            try{FinancialEntry::create(['type'=>'transfer','description'=>'SaaS-approved PayMongo cash-out to tenant GCash','category'=>'tenant_cashout','amount'=>$locked->amount,'entry_date'=>now()->toDateString(),'payment_method'=>'gcash','effect_type'=>'transfer','source_wallet'=>'paymongo','destination_wallet'=>'gcash','external_recipient_name'=>$locked->gcash_name,'external_recipient_institution'=>'GCash','external_recipient_account_last4'=>substr($locked->gcash_number,-4),'provider_reference_number'=>$data['transfer_reference'],'reference'=>$locked->id,'notes'=>$data['notes']??null,'idempotency_key'=>'tenant-cashout:'.$locked->id,'recorded_by'=>$request->user('api')->id]);}
+            try{
+                $note=trim((string)($data['notes']??''));
+                $note=trim(($note!==''?$note.' | ':'').'PayMongo cash-out to tenant GCash; transfer reference '.$data['transfer_reference'].'; cash-out request '.$locked->id.'.');
+                FinancialEntry::create(['type'=>'expense','description'=>'PayMongo Cash Out','category'=>'PayMongo cash-out','amount'=>$locked->amount,'entry_date'=>now()->toDateString(),'payment_method'=>'gcash','effect_type'=>'transfer','source_wallet'=>'paymongo','destination_wallet'=>'gcash','external_recipient_name'=>$locked->gcash_name,'external_recipient_institution'=>'GCash','external_recipient_account_last4'=>substr($locked->gcash_number,-4),'provider_reference_number'=>$data['transfer_reference'],'reference'=>$locked->id,'notes'=>$note,'idempotency_key'=>'tenant-cashout:'.$locked->id,'recorded_by'=>$request->user('api')->id]);
+            }
             finally{if($primary)app(CurrentTenant::class)->set($primary);else app(CurrentTenant::class)->clear();}
             $locked->update(['status'=>'sent','reviewed_by'=>$request->user('api')->id,'transfer_reference'=>$data['transfer_reference'],'review_notes'=>$data['notes']??null,'sent_at'=>now()]);
         },3);

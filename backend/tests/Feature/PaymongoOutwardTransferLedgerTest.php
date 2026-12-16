@@ -33,6 +33,10 @@ class PaymongoOutwardTransferLedgerTest extends TestCase
         $this->assertSame('GCash', $entry->external_recipient_institution);
         $this->assertSame('7890', $entry->external_recipient_account_last4);
         $this->assertSame('tr_test_123', $entry->provider_transaction_id);
+        $this->assertSame('PayMongo send funds', $entry->category);
+        $this->assertStringContainsString('Provider-confirmed PayMongo send funds', $entry->notes);
+        $this->assertStringContainsString('Transfer 1,000.00', $entry->notes);
+        $this->assertStringContainsString('Fee 25.50', $entry->notes);
         $this->assertSame($entry->id, PaymongoOutwardTransfer::sole()->financial_entry_id);
     }
 
@@ -45,6 +49,41 @@ class PaymongoOutwardTransferLedgerTest extends TestCase
         $this->assertDatabaseCount('paymongo_outward_transfers', 1);
         $this->assertDatabaseCount('financial_entries', 0);
         $this->assertSame('failed', PaymongoOutwardTransfer::sole()->status);
+    }
+
+    public function test_provider_webhook_enriches_an_already_posted_cashout_without_double_debit(): void
+    {
+        $entry = FinancialEntry::create([
+            'type' => 'expense',
+            'description' => 'PayMongo Cash Out',
+            'category' => 'tenant_cashout',
+            'amount' => 1000,
+            'entry_date' => '2026-10-12',
+            'payment_method' => 'gcash',
+            'effect_type' => 'transfer',
+            'source_wallet' => 'paymongo',
+            'destination_wallet' => 'gcash',
+            'provider_reference_number' => 'SOLARNET-001',
+            'notes' => 'Administrator transfer note',
+            'idempotency_key' => 'tenant-cashout:test-match',
+        ]);
+
+        app(PaymongoOutwardTransferService::class)->receive(
+            $this->resource('succeeded'),
+            'evt_cashout_match',
+            'transfer.outward.successful',
+        );
+
+        $this->assertDatabaseCount('financial_entries', 1);
+        $this->assertDatabaseCount('money_flow_logs', 2);
+        $this->assertSame(1025.50, (float) $entry->fresh()->amount);
+        $this->assertSame('PayMongo cash-out', $entry->fresh()->category);
+        $this->assertSame('tr_test_123', $entry->fresh()->provider_transaction_id);
+        $this->assertDatabaseHas('money_flow_logs', [
+            'event_type' => 'paymongo_transfer_fee_recorded',
+            'amount' => '25.50',
+        ]);
+        $this->assertSame($entry->id, PaymongoOutwardTransfer::sole()->financial_entry_id);
     }
 
     public function test_history_sync_audits_then_imports_successful_send_funds_once(): void
