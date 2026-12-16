@@ -34,7 +34,7 @@ class FinancialMonitoringController extends Controller
     }
 
     /**
-     * Expanded monthly report for the read-only Financial Monitoring report
+     * Expanded period report for the read-only Financial Monitoring report
      * card. This endpoint is intentionally separate so the normal monitor
      * remains fast and opening a report never mutates financial records.
      */
@@ -42,10 +42,11 @@ class FinancialMonitoringController extends Controller
     {
         $data = $request->validate([
             'month' => 'nullable|date_format:Y-m',
+            'period' => 'nullable|in:month,quarter,year',
         ]);
 
         return response()->json([
-            'data' => $monitoring->report($data['month'] ?? null),
+            'data' => $monitoring->report($data['month'] ?? null, $data['period'] ?? 'month'),
         ]);
     }
 

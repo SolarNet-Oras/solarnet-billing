@@ -30,11 +30,11 @@ class FinancialMonitoringService
     /**
      * @return array<string, mixed>
      */
-    public function summary(?string $month = null): array
+    public function summary(?string $month = null, string $periodType = 'month'): array
     {
         $currentTenant = app(CurrentTenant::class)->get();
         $tenantId = $currentTenant && ! $currentTenant->is_primary ? $currentTenant->id : null;
-        $period = $this->resolvePeriod($month);
+        $period = $this->resolvePeriod($month, $periodType);
         $start = $period['start'];
         $end = $period['end'];
 
@@ -213,6 +213,8 @@ class FinancialMonitoringService
         return [
             'period' => [
                 'month' => $period['month'],
+                'type' => $period['type'],
+                'label' => $period['label'],
                 'start' => $start->toDateString(),
                 'end' => $end->toDateString(),
                 'timezone' => config('app.timezone', 'Asia/Manila'),
@@ -269,19 +271,19 @@ class FinancialMonitoringService
     }
 
     /**
-     * Build the expanded, read-only monthly report shown from Financial
+     * Build the expanded, read-only period report shown from Financial
      * Monitoring. It deliberately reuses the payment and financial-entry
      * records that power the summary; opening the report never creates or
      * changes a transaction.
      *
      * @return array<string, mixed>
      */
-    public function report(?string $month = null): array
+    public function report(?string $month = null, string $periodType = 'month'): array
     {
-        $summary = $this->summary($month);
+        $summary = $this->summary($month, $periodType);
         $currentTenant = app(CurrentTenant::class)->get();
         $tenantId = $currentTenant && ! $currentTenant->is_primary ? $currentTenant->id : null;
-        $period = $this->resolvePeriod($month);
+        $period = $this->resolvePeriod($month, $periodType);
         $start = $period['start'];
         $end = $period['end'];
 
@@ -363,7 +365,7 @@ class FinancialMonitoringService
         ])->sortByDesc('amount')->values()->all();
 
         $salaryRows = StaffPayrollDisbursement::query()
-            ->with('user:id,name,email')
+            ->with(['user:id,name,email', 'user.roles:id,name'])
             ->when($tenantId, fn ($query) => $query->whereHas('user.tenantMemberships', fn ($membership) => $membership
                 ->where('tenant_id', $tenantId)->where('status', 'active')))
             ->whereBetween('pay_date', [$start->toDateString(), $end->toDateString()])
@@ -380,7 +382,52 @@ class FinancialMonitoringService
                 'net_pay' => self::rounded((float) $payroll->net_pay),
                 'release_method' => $payroll->release_method,
                 'released_at' => $payroll->released_at?->toIso8601String(),
+                'role_names' => $payroll->user?->roles?->pluck('name')->values()->all() ?? [],
             ])->values();
+
+        $staffDirectory = User::query()
+            ->with('roles:id,name')
+            ->when($tenantId, fn ($query) => $query->whereHas('tenantMemberships', fn ($membership) => $membership
+                ->where('tenant_id', $tenantId)->where('status', 'active')))
+            ->get(['id', 'name'])
+            ->keyBy(fn (User $user): string => strtolower(trim((string) $user->name)));
+        $payrollRoleByPerson = $salaryRows->keyBy(fn (array $row): string => strtolower(trim((string) $row['employee'])));
+        $salaryExpenseRows = $expenseRows
+            ->filter(fn (array $row): bool => str_contains(strtolower(trim(($row['category'] ?? '').' '.($row['description'] ?? ''))), 'salary'))
+            ->map(function (array $row) use ($staffDirectory, $payrollRoleByPerson): array {
+                $person = self::salaryPerson((string) ($row['category'] ?? ''), (string) ($row['description'] ?? ''));
+                $directoryUser = $staffDirectory->get(strtolower(trim($person)));
+                $payroll = $payrollRoleByPerson->get(strtolower(trim($person)));
+                $roleNames = $directoryUser?->roles?->pluck('name')->values()->all()
+                    ?? ($payroll['role_names'] ?? []);
+
+                return [
+                    'person' => $person,
+                    'role_group' => self::roleGroup($roleNames),
+                    'role_names' => $roleNames,
+                    'amount' => (float) $row['amount'],
+                ];
+            });
+        $salaryByPerson = $salaryExpenseRows
+            ->groupBy(fn (array $row): string => strtolower(trim($row['person'])).'|'.$row['role_group'])
+            ->map(fn ($rows): array => [
+                'person' => $rows->first()['person'],
+                'role_group' => $rows->first()['role_group'],
+                'role_names' => $rows->first()['role_names'],
+                'amount' => self::rounded((float) $rows->sum('amount')),
+                'records' => $rows->count(),
+            ])
+            ->sortByDesc('amount')
+            ->values();
+        $salaryByRoleGroup = $salaryByPerson
+            ->groupBy('role_group')
+            ->map(fn ($rows, string $group): array => [
+                'role_group' => $group,
+                'amount' => self::rounded((float) $rows->sum('amount')),
+                'people' => $rows->count(),
+            ])
+            ->sortByDesc('amount')
+            ->values();
 
         $cashAdvanceRows = $entries->filter(function (FinancialEntry $entry) use ($effect): bool {
             $label = strtolower(trim(($entry->category ?: '').' '.($entry->description ?: '').' '.($entry->type ?: '')));
@@ -482,7 +529,7 @@ class FinancialMonitoringService
         if ($improvements === []) $improvements[] = 'Maintain current controls and continue reviewing the monthly cash and PayMongo detail.';
 
         return [
-            'period' => $summary['period'],
+            'period' => array_merge($summary['period'], ['month' => $period['label']]),
             'payments' => [
                 'cash_total' => $cashTotal,
                 'paymongo_gross' => $paymongoGross,
@@ -501,6 +548,8 @@ class FinancialMonitoringService
             'salaries' => [
                 'released_total' => self::rounded((float) $salaryRows->whereIn('status', ['released', 'paid'])->sum('net_pay')),
                 'rows' => $salaryRows->all(),
+                'by_person' => $salaryByPerson->all(),
+                'by_role_group' => $salaryByRoleGroup->all(),
             ],
             'cash_advances' => [
                 'total' => self::rounded((float) $cashAdvanceRows->sum('amount')),
@@ -914,18 +963,62 @@ class FinancialMonitoringService
         ];
     }
 
-    /** @return array{month: string, start: Carbon, end: Carbon} */
-    private function resolvePeriod(?string $month): array
+    private static function salaryPerson(string $category, string $description): string
+    {
+        if (preg_match('/^(.+?)\s+salary\b/iu', trim($description), $matches)) {
+            return trim($matches[1]);
+        }
+
+        $candidate = preg_split('/\s*[^\p{L}\p{N}\s]+\s*/u', trim($description), 2)[0] ?? $description;
+
+        return trim($candidate) !== '' ? trim($candidate) : 'Unassigned salary';
+    }
+
+    /** @param array<int, string> $roleNames */
+    private static function roleGroup(array $roleNames): string
+    {
+        $roles = collect($roleNames)->map(fn (string $role): string => strtolower(trim($role)));
+
+        if ($roles->contains('super_admin')) {
+            return 'super_administrators';
+        }
+
+        if ($roles->intersect(['admin', 'office_admin', 'accounting'])->isNotEmpty()) {
+            return 'administrators';
+        }
+
+        return 'employees';
+    }
+
+    /** @return array{month: string, type: string, label: string, start: Carbon, end: Carbon} */
+    private function resolvePeriod(?string $month, string $periodType = 'month'): array
     {
         $timezone = config('app.timezone', 'Asia/Manila');
         $date = $month
             ? Carbon::createFromFormat('Y-m', $month, $timezone)
             : now($timezone);
+        $periodType = in_array($periodType, ['month', 'quarter', 'year'], true) ? $periodType : 'month';
+
+        if ($periodType === 'quarter') {
+            $start = $date->copy()->startOfQuarter();
+            $end = $date->copy()->endOfQuarter();
+            $label = $date->format('Y').' Q'.$date->quarter;
+        } elseif ($periodType === 'year') {
+            $start = $date->copy()->startOfYear();
+            $end = $date->copy()->endOfYear();
+            $label = $date->format('Y');
+        } else {
+            $start = $date->copy()->startOfMonth();
+            $end = $date->copy()->endOfMonth();
+            $label = $date->format('F Y');
+        }
 
         return [
             'month' => $date->format('Y-m'),
-            'start' => $date->copy()->startOfMonth(),
-            'end' => $date->copy()->endOfMonth(),
+            'type' => $periodType,
+            'label' => $label,
+            'start' => $start,
+            'end' => $end,
         ];
     }
 
