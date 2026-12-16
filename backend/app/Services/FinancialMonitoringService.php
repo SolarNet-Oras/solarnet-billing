@@ -28,6 +28,23 @@ class FinancialMonitoringService
     private const WALLETS = ['cash', 'gcash', 'paymongo', 'bpi', 'landbank', 'online'];
 
     /**
+     * PayMongo Send Funds can be reclassified only when the provider says the
+     * recipient institution is one of SolarNet's configured internal bank
+     * wallets. Other institutions are external expenses and must never expose
+     * the internal-transfer action.
+     */
+    public static function isSolarNetInternalBankInstitution(?string $institution): bool
+    {
+        $normalized = strtolower((string) $institution);
+        $normalized = preg_replace('/[^a-z0-9]+/', ' ', $normalized) ?: '';
+
+        return str_contains($normalized, 'bpi')
+            || str_contains($normalized, 'bank of the philippine islands')
+            || str_contains($normalized, 'landbank')
+            || str_contains($normalized, 'land bank');
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function summary(?string $month = null, string $periodType = 'month'): array
@@ -492,7 +509,8 @@ class FinancialMonitoringService
             'classification' => $effect($entry) === 'transfer' ? 'internal_transfer' : 'expense',
             'destination_wallet' => $entry->destination_wallet,
             'can_complete_internal_transfer' => $effect($entry) === 'expense'
-                && strtolower(trim((string) $entry->category)) === 'paymongo send funds',
+                && strtolower(trim((string) $entry->category)) === 'paymongo send funds'
+                && self::isSolarNetInternalBankInstitution($entry->external_recipient_institution),
         ])->values();
 
         $cashTotal = self::rounded((float) $payments->where('channel', 'cash')->sum('amount'));

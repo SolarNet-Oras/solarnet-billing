@@ -91,6 +91,14 @@ class FinancialMonitoringServiceTest extends TestCase
         $this->assertSame(1200.0, $wallets['bpi']['balance']);
     }
 
+    public function test_only_solar_net_bank_institutions_are_eligible_for_internal_transfer(): void
+    {
+        $this->assertTrue(FinancialMonitoringService::isSolarNetInternalBankInstitution('Bank of the Philippine Islands'));
+        $this->assertTrue(FinancialMonitoringService::isSolarNetInternalBankInstitution('LANDBANK'));
+        $this->assertFalse(FinancialMonitoringService::isSolarNetInternalBankInstitution('MariBank Philippines, Inc.'));
+        $this->assertFalse(FinancialMonitoringService::isSolarNetInternalBankInstitution('G-Xchange, Inc.'));
+    }
+
     public function test_it_calculates_the_requested_80_percent_collectibles_plan_without_moving_funds(): void
     {
         $plan = FinancialMonitoringService::allocationPlan(10000);

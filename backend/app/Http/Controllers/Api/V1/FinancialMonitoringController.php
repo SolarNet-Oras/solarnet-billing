@@ -73,9 +73,10 @@ class FinancialMonitoringController extends Controller
             abort_unless(
                 $entry->source_wallet === 'paymongo'
                     && $effect === 'expense'
-                    && strtolower(trim((string) $entry->category)) === 'paymongo send funds',
+                    && strtolower(trim((string) $entry->category)) === 'paymongo send funds'
+                    && FinancialMonitoringService::isSolarNetInternalBankInstitution($entry->external_recipient_institution),
                 422,
-                'Only an unclassified PayMongo Send Funds record can be completed as an internal transfer.',
+                'Only a PayMongo Send Funds record sent to SolarNet\'s own BPI or Landbank account can be completed as an internal transfer.',
             );
 
             $destination = $data['destination_wallet'];
