@@ -40,6 +40,28 @@ class PaymongoOutwardTransferLedgerTest extends TestCase
         $this->assertSame($entry->id, PaymongoOutwardTransfer::sole()->financial_entry_id);
     }
 
+    public function test_provider_purpose_becomes_daily_description_and_provider_description_is_preserved(): void
+    {
+        $resource = $this->resource('succeeded');
+        $resource['attributes']['purpose'] = 'Salary';
+        $resource['attributes']['description'] = 'December payroll for Luke Lombendencio';
+
+        app(PaymongoOutwardTransferService::class)->receive(
+            $resource,
+            'evt_transfer_purpose',
+            'transfer.outward.successful',
+        );
+
+        $entry = FinancialEntry::sole();
+        $transfer = PaymongoOutwardTransfer::sole();
+
+        $this->assertSame('Salary', $entry->description);
+        $this->assertSame('Salary', $entry->transfer_purpose);
+        $this->assertSame('Salary', $transfer->transfer_purpose);
+        $this->assertStringContainsString('Purpose: Salary', $entry->notes);
+        $this->assertStringContainsString('Provider description: December payroll for Luke Lombendencio', $entry->notes);
+    }
+
     public function test_pending_or_failed_transfer_does_not_reduce_daily_operations(): void
     {
         $service = app(PaymongoOutwardTransferService::class);
@@ -92,6 +114,8 @@ class PaymongoOutwardTransferLedgerTest extends TestCase
         config()->set('services.paymongo.base_url', 'https://api.paymongo.test/v1');
         $resource = $this->resource('succeeded');
         $resource['attributes']['type'] = 'send_money';
+        $resource['attributes']['purpose'] = 'Salary';
+        $resource['attributes']['description'] = 'December payroll';
         $resource['attributes']['updated_at'] = Carbon::create(2026, 10, 12, 10, 0, 0, 'Asia/Manila')->timestamp;
 
         Http::fake([
@@ -114,6 +138,10 @@ class PaymongoOutwardTransferLedgerTest extends TestCase
 
         $this->assertDatabaseCount('paymongo_outward_transfers', 1);
         $this->assertDatabaseCount('financial_entries', 1);
+        $this->assertDatabaseHas('financial_entries', [
+            'description' => 'Salary',
+            'transfer_purpose' => 'Salary',
+        ]);
     }
 
     public function test_history_sync_can_exclude_a_manually_recorded_provider_transfer(): void

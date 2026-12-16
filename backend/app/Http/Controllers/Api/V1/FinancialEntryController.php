@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\InstallationIncentivePool;
 use App\Models\Setting;
 use App\Services\CashDenominationService;
+use App\Services\FinancialMonitoringService;
 use App\Services\PaymongoAccountPositionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -126,16 +127,29 @@ class FinancialEntryController extends Controller
                     || $entry->category === 'tenant_cashout');
         };
 
+        // Keep the provider-confirmed row in Daily Operations. Its purpose is
+        // the expense description; an own-account BPI/Landbank row exposes the
+        // same audited completion action used by the Financial Monitoring
+        // report. External recipients remain ordinary expenses.
+        $entries->each(function (FinancialEntry $entry) use ($isPaymongoOutflow): void {
+            $effect = $entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in');
+            $entry->setAttribute(
+                'can_complete_internal_transfer',
+                $isPaymongoOutflow($entry)
+                    && $effect === 'expense'
+                    && strtolower(trim((string) $entry->category)) === 'paymongo send funds'
+                    && FinancialMonitoringService::isSolarNetInternalBankInstitution($entry->external_recipient_institution)
+                    && FinancialMonitoringService::isSolarNetInternalTransferPurpose($entry->transfer_purpose),
+            );
+        });
+
         return response()->json(['data' => [
             'period' => $period,
             'wallet_balance_as_of' => $balanceDate,
             'collections' => $collections,
             'cash_in' => $entries->filter(fn (FinancialEntry $entry) => ($entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in')) === 'cash_in')->values(),
-            // PayMongo provider outflows remain in the append-only ledger and
-            // wallet balance, but are revealed only by the Financial
-            // Monitoring monthly report instead of Daily Operations.
-            'transfers' => $entries->filter(fn (FinancialEntry $entry) => $entry->effect_type === 'transfer' && ! $isPaymongoOutflow($entry))->values(),
-            'expenses' => $entries->filter(fn (FinancialEntry $entry) => ($entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in')) === 'expense' && ! $isPaymongoOutflow($entry))->values(),
+            'transfers' => $entries->filter(fn (FinancialEntry $entry) => $entry->effect_type === 'transfer')->values(),
+            'expenses' => $entries->filter(fn (FinancialEntry $entry) => ($entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in')) === 'expense')->values(),
             'wallets' => $wallets,
             'enabled_wallets' => [
                 'bpi' => (bool) Setting::get('payments.bpi_enabled', true),

@@ -44,6 +44,18 @@ class FinancialMonitoringService
             || str_contains($normalized, 'land bank');
     }
 
+    /** PayMongo purpose values that mean the destination is SolarNet-owned. */
+    public static function isSolarNetInternalTransferPurpose(?string $purpose): bool
+    {
+        $normalized = strtolower((string) $purpose);
+        $normalized = preg_replace('/[^a-z0-9]+/', ' ', $normalized) ?: '';
+
+        return str_contains($normalized, 'own account')
+            || str_contains($normalized, 'own bank account')
+            || str_contains($normalized, 'internal transfer')
+            || str_contains($normalized, 'transfer to self');
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -506,11 +518,13 @@ class FinancialMonitoringService
             'reference' => $entry->provider_reference_number ?: $entry->reference,
             'recorder' => $entry->recorder?->name,
             'notes' => $entry->notes,
+            'transfer_purpose' => $entry->transfer_purpose,
             'classification' => $effect($entry) === 'transfer' ? 'internal_transfer' : 'expense',
             'destination_wallet' => $entry->destination_wallet,
             'can_complete_internal_transfer' => $effect($entry) === 'expense'
                 && strtolower(trim((string) $entry->category)) === 'paymongo send funds'
-                && self::isSolarNetInternalBankInstitution($entry->external_recipient_institution),
+                && self::isSolarNetInternalBankInstitution($entry->external_recipient_institution)
+                && self::isSolarNetInternalTransferPurpose($entry->transfer_purpose),
         ])->values();
 
         $cashTotal = self::rounded((float) $payments->where('channel', 'cash')->sum('amount'));

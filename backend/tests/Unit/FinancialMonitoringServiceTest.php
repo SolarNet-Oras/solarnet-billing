@@ -99,6 +99,15 @@ class FinancialMonitoringServiceTest extends TestCase
         $this->assertFalse(FinancialMonitoringService::isSolarNetInternalBankInstitution('G-Xchange, Inc.'));
     }
 
+    public function test_only_own_account_purposes_are_eligible_for_internal_transfer(): void
+    {
+        $this->assertTrue(FinancialMonitoringService::isSolarNetInternalTransferPurpose('Transfer to own account'));
+        $this->assertTrue(FinancialMonitoringService::isSolarNetInternalTransferPurpose('Own bank account'));
+        $this->assertTrue(FinancialMonitoringService::isSolarNetInternalTransferPurpose('Internal transfer'));
+        $this->assertFalse(FinancialMonitoringService::isSolarNetInternalTransferPurpose('Salary'));
+        $this->assertFalse(FinancialMonitoringService::isSolarNetInternalTransferPurpose('Vendor payment'));
+    }
+
     public function test_it_calculates_the_requested_80_percent_collectibles_plan_without_moving_funds(): void
     {
         $plan = FinancialMonitoringService::allocationPlan(10000);

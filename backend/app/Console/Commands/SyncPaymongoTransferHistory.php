@@ -60,10 +60,18 @@ class SyncPaymongoTransferHistory extends Command
                     ? 'already_recorded'
                     : ($successful ? ($execute ? 'imported' : 'would_import') : 'skipped_not_successful'));
 
-            if ($execute && ! $excluded && ! $existing?->financial_entry_id) {
+            // Re-submit successful records through the idempotent ledger service
+            // even when they were imported before. This lets a later provider
+            // history sync enrich an existing Daily Operations row with the
+            // provider's purpose/description without creating a duplicate debit.
+            $wasAlreadyRecorded = (bool) $existing?->financial_entry_id;
+            if ($execute && ! $excluded && $successful) {
                 $eventType = $successful ? 'transfer.outward.succeeded' : 'transfer.outward.'.$status;
                 $transfers->receive($resource, 'history_'.$id, $eventType);
-                if (PaymongoOutwardTransfer::where('provider_transfer_id', $id)->whereNotNull('financial_entry_id')->exists()) $imported++;
+                if (! $wasAlreadyRecorded
+                    && PaymongoOutwardTransfer::where('provider_transfer_id', $id)->whereNotNull('financial_entry_id')->exists()) {
+                    $imported++;
+                }
             }
 
             $details[] = [
@@ -75,6 +83,8 @@ class SyncPaymongoTransferHistory extends Command
                 'fee' => ((int) data_get($resource, 'attributes.fee', 0)) / 100,
                 'reference_number' => data_get($resource, 'attributes.reference_number'),
                 'provider_reference_number' => data_get($resource, 'attributes.provider_reference_number'),
+                'purpose' => data_get($resource, 'attributes.purpose'),
+                'description' => data_get($resource, 'attributes.description'),
                 'recipient' => data_get($resource, 'attributes.receiver.bank_account_name') ?: data_get($resource, 'attributes.destination_account.name'),
                 'institution' => data_get($resource, 'attributes.receiver.bank_name') ?: data_get($resource, 'attributes.destination_account.bank_name'),
                 'recipient_account_last4' => $this->accountLast4($resource),

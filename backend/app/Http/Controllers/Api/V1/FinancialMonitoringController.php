@@ -74,9 +74,10 @@ class FinancialMonitoringController extends Controller
                 $entry->source_wallet === 'paymongo'
                     && $effect === 'expense'
                     && strtolower(trim((string) $entry->category)) === 'paymongo send funds'
-                    && FinancialMonitoringService::isSolarNetInternalBankInstitution($entry->external_recipient_institution),
+                    && FinancialMonitoringService::isSolarNetInternalBankInstitution($entry->external_recipient_institution)
+                    && FinancialMonitoringService::isSolarNetInternalTransferPurpose($entry->transfer_purpose),
                 422,
-                'Only a PayMongo Send Funds record sent to SolarNet\'s own BPI or Landbank account can be completed as an internal transfer.',
+                'Only a PayMongo Send Funds record marked as an own-account transfer to SolarNet\'s BPI or Landbank account can be completed as an internal transfer.',
             );
 
             $destination = $data['destination_wallet'];
