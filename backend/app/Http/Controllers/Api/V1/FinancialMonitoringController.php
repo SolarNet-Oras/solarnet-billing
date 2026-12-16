@@ -30,6 +30,22 @@ class FinancialMonitoringController extends Controller
         return response()->json(['data' => $summary]);
     }
 
+    /**
+     * Expanded monthly report for the read-only Financial Monitoring report
+     * card. This endpoint is intentionally separate so the normal monitor
+     * remains fast and opening a report never mutates financial records.
+     */
+    public function report(Request $request, FinancialMonitoringService $monitoring): JsonResponse
+    {
+        $data = $request->validate([
+            'month' => 'nullable|date_format:Y-m',
+        ]);
+
+        return response()->json([
+            'data' => $monitoring->report($data['month'] ?? null),
+        ]);
+    }
+
     /** Restore an accidentally archived customer without altering any invoice. */
     public function restoreArchivedCustomer(Request $request, string $id): JsonResponse
     {

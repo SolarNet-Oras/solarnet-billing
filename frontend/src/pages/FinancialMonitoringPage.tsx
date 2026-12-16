@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ArrowRight, Banknote, BrainCircuit, ChartNoAxesCombined, CircleDollarSign, Eye, Landmark, Loader2, Pencil, RefreshCw, ReceiptText, RotateCcw, ShieldAlert, ShieldCheck, Sparkles, Trash2, WalletCards, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Banknote, BrainCircuit, ChartNoAxesCombined, CircleDollarSign, Download, Eye, FileText, Landmark, Loader2, Pencil, RefreshCw, ReceiptText, RotateCcw, ShieldAlert, ShieldCheck, Sparkles, Trash2, WalletCards, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { formatPHP } from '@/lib/currency';
@@ -54,6 +54,19 @@ type MonitoringData = {
   limitations: string[];
   generated_at: string;
 };
+type FinancialReport = {
+  period: MonitoringData['period'];
+  payments: { cash_total: number; paymongo_gross: number; paymongo_fees: number; paymongo_net: number; other_collections: number; total_collected: number; rows: Array<{ channel: string; payment_number: string | null; invoice_number: string | null; customer_name: string | null; account_number: string | null; method: string | null; amount: number; fee: number; net: number; date: string | null; collector: string | null; remittance_status: string | null }> };
+  expenses: { total: number; breakdown: Array<{ category: string; amount: number; count: number }>; rows: Array<{ date: string | null; category: string; description: string; amount: number; payment_method: string | null; wallet: string | null; recorder: string | null; notes: string | null; reference: string | null }> };
+  salaries: { released_total: number; rows: Array<{ employee: string; email: string | null; pay_date: string | null; status: string; gross_pay: number; deductions: number; net_pay: number; release_method: string | null; released_at: string | null }> };
+  cash_advances: { total: number; rows: Array<{ date: string | null; description: string; amount: number; payment_method: string | null; recorder: string | null; notes: string | null }> };
+  cash_out: { total: number; rows: Array<{ date: string | null; description: string; amount: number; payment_method: string | null; recorder: string | null; notes: string | null }> };
+  paymongo_outflows: { total: number; rows: Array<{ date: string | null; category: string; description: string; amount: number; recipient: string | null; institution: string | null; reference: string | null; recorder: string | null; notes: string | null }> };
+  profit: { revenue: number; operating_expenses: number; operating_profit: number; cash_movement_after_paymongo_outflows: number; status: 'profitable' | 'loss' | 'break_even' };
+  birdseye: { headline: string; improvements: string[] };
+  daily_metrics: DailyMetric[];
+  generated_at: string;
+};
 
 const WALLET_DISPLAY: Array<{ key: WalletName; label: string; accent: string }> = [
   { key: 'cash', label: 'Cash', accent: 'text-emerald-600 dark:text-emerald-400' },
@@ -71,6 +84,9 @@ export default function FinancialMonitoringPage(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedAnomaly, setSelectedAnomaly] = useState<Anomaly | null>(null);
+  const [report, setReport] = useState<FinancialReport | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState('');
 
   const load = useCallback(async (silent = false): Promise<void> => {
     if (!silent) {
@@ -89,6 +105,19 @@ export default function FinancialMonitoringPage(): React.JSX.Element {
 
   useEffect(() => { void load(); }, [load]);
   useLiveDataRefresh(() => load(true), { enabled: !selectedAnomaly });
+
+  const openReport = async (): Promise<void> => {
+    setReportLoading(true);
+    setReportError('');
+    try {
+      const response = await api.get('/financial-monitoring/report', { params: { month } });
+      setReport(response.data.data);
+    } catch (requestError: any) {
+      setReportError(requestError.response?.data?.message || 'Could not load the monthly financial report.');
+    } finally {
+      setReportLoading(false);
+    }
+  };
 
   const wallets = data?.wallets;
   const anomalies = data?.anomalies.items ?? [];
@@ -117,6 +146,7 @@ export default function FinancialMonitoringPage(): React.JSX.Element {
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs font-semibold text-muted-foreground">Month<input aria-label="Financial monitoring month" type="month" value={month} onChange={(event) => setMonth(event.target.value)} className="mt-1 block rounded-lg border border-input bg-background px-3 py-2 text-sm font-medium text-foreground [color-scheme:light] dark:[color-scheme:dark]" /></label>
+            <button type="button" onClick={() => void openReport()} disabled={reportLoading} className="inline-flex h-10 items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 text-sm font-semibold text-primary disabled:opacity-60"><FileText className="h-4 w-4" />{reportLoading ? 'Building…' : 'Monthly report'}</button>
             <button type="button" onClick={() => void load()} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground disabled:opacity-60"><RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Refresh</button>
           </div>
         </header>
@@ -179,6 +209,8 @@ export default function FinancialMonitoringPage(): React.JSX.Element {
         </section>
 
         {selectedAnomaly && <AnomalyDetailsDialog item={selectedAnomaly} canCorrect={isSuperAdmin} onClose={() => setSelectedAnomaly(null)} onChanged={() => { setSelectedAnomaly(null); void load(); }} />}
+        {reportError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">{reportError}</p>}
+        {report && <FinancialReportDialog report={report} onClose={() => setReport(null)} />}
 
         <section className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]">
           <article className="rounded-2xl border border-border bg-card p-4 sm:p-5">
@@ -286,6 +318,42 @@ function AnomalyCard({ item, onView }: { item: Anomaly; onView: () => void }): R
   const identity = [item.customer?.full_name, item.customer?.account_number].filter(Boolean).join(' · ');
   const records = item.payment_numbers?.length ? item.payment_numbers.join(', ') : item.invoice_numbers?.join(', ');
   return <article className="flex flex-col rounded-xl border border-border bg-background p-3"><div className="flex flex-wrap items-start justify-between gap-2"><p className="text-sm font-semibold capitalize text-foreground">{item.type.replaceAll('_', ' ')}</p><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.severity === 'review' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300'}`}>{item.severity}</span></div><p className="mt-2 text-sm text-muted-foreground">{item.message}</p>{identity && <p className="mt-2 text-xs font-medium text-foreground">{identity}</p>}{records && <p className="mt-1 break-words text-xs text-muted-foreground">{records}</p>}<div className="mt-auto flex items-end justify-between gap-3 pt-3">{item.amount_total !== undefined ? <p className="text-sm font-bold text-foreground">{formatPHP(item.amount_total)}</p> : <span />}<button type="button" onClick={onView} className="inline-flex items-center gap-1.5 rounded-lg border border-input bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted"><Eye className="h-3.5 w-3.5" />View details</button></div></article>;
+}
+
+function FinancialReportDialog({ report, onClose }: { report: FinancialReport; onClose: () => void }): React.JSX.Element {
+  const printReport = (): void => {
+    document.body.classList.add('financial-report-printing');
+    window.print();
+    window.setTimeout(() => document.body.classList.remove('financial-report-printing'), 500);
+  };
+  const resultClass = report.profit.status === 'loss' ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400';
+  return <div className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="financial-report-title" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <style>{`@media print { body.financial-report-printing > * { visibility: hidden !important; } body.financial-report-printing .financial-report-print { visibility: visible !important; position: absolute !important; inset: 0 !important; width: 100% !important; max-height: none !important; overflow: visible !important; box-shadow: none !important; } body.financial-report-printing .financial-report-print * { visibility: visible !important; } body.financial-report-printing { background: white !important; } }`}</style>
+    <section className="financial-report-print flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+      <header className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5"><div><div className="flex items-center gap-2"><FileText className="h-5 w-5 text-primary" /><h2 id="financial-report-title" className="text-lg font-bold text-foreground">Financial report · {report.period.month}</h2></div><p className="mt-1 text-sm text-muted-foreground">Read-only month-end view of collections, expenses, salaries, advances, and PayMongo outflows.</p><p className="mt-1 text-xs text-muted-foreground">Generated {formatAnomalyDate(report.generated_at)} · {report.period.timezone}</p></div><div className="flex shrink-0 gap-2"><button type="button" onClick={printReport} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground"><Download className="h-3.5 w-3.5" />Download PDF</button><button type="button" onClick={onClose} aria-label="Close report" className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-5 w-5" /></button></div></header>
+      <div className="overflow-auto p-4 sm:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><ReportKpi label="Cash received" value={formatPHP(report.payments.cash_total)} /><ReportKpi label="PayMongo gross" value={formatPHP(report.payments.paymongo_gross)} detail={`Net ${formatPHP(report.payments.paymongo_net)} after fees`} /><ReportKpi label="Total expenses" value={formatPHP(report.expenses.total)} detail={`${report.expenses.breakdown.length} categories`} /><ReportKpi label="Operating result" value={formatPHP(report.profit.operating_profit)} detail={report.profit.status.replace('_', ' ')} valueClass={resultClass} /></div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(18rem,.75fr)]"><section className="rounded-xl border border-border bg-background p-3"><h3 className="font-semibold text-foreground">Bird’s-eye view</h3><p className={`mt-1 text-sm font-bold ${resultClass}`}>{report.birdseye.headline}</p><dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2"><div><dt className="text-muted-foreground">Revenue</dt><dd className="font-bold text-foreground">{formatPHP(report.profit.revenue)}</dd></div><div><dt className="text-muted-foreground">Operating expenses + fees</dt><dd className="font-bold text-foreground">{formatPHP(report.profit.operating_expenses)}</dd></div><div><dt className="text-muted-foreground">PayMongo outflows</dt><dd className="font-bold text-foreground">{formatPHP(report.paymongo_outflows.total)}</dd></div><div><dt className="text-muted-foreground">Cash movement after outflows</dt><dd className={`font-bold ${report.profit.cash_movement_after_paymongo_outflows < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{formatPHP(report.profit.cash_movement_after_paymongo_outflows)}</dd></div></dl><ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{report.birdseye.improvements.map((item) => <li key={item}>{item}</li>)}</ul></section><section className="rounded-xl border border-border bg-background p-3"><h3 className="font-semibold text-foreground">Daily movement</h3><FinanceMetricsGraph metrics={report.daily_metrics} /></section></div>
+        <ReportSection title="Payments received" total={formatPHP(report.payments.total_collected)}><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="bg-muted text-muted-foreground"><tr><th className="p-2">Date</th><th className="p-2">Channel / customer</th><th className="p-2">Invoice</th><th className="p-2">Method</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">Fee</th><th className="p-2 text-right">Net</th></tr></thead><tbody>{report.payments.rows.length ? report.payments.rows.map((row, index) => <tr key={`${row.payment_number}-${index}`} className="border-t border-border"><td className="p-2 text-muted-foreground">{formatAnomalyDate(row.date)}</td><td className="p-2"><b className="text-foreground">{row.channel === 'paymongo' ? 'PayMongo' : row.channel === 'cash' ? 'Cash' : row.channel.replaceAll('_', ' ')}</b><span className="block text-muted-foreground">{row.customer_name || 'Customer unavailable'} · {row.account_number || '—'}</span></td><td className="p-2 text-muted-foreground">{row.invoice_number || row.payment_number || '—'}</td><td className="p-2 uppercase text-muted-foreground">{row.method || row.channel}</td><td className="p-2 text-right font-semibold text-foreground">{formatPHP(row.amount)}</td><td className="p-2 text-right text-red-600 dark:text-red-400">{row.fee ? `−${formatPHP(row.fee)}` : '—'}</td><td className="p-2 text-right font-semibold text-emerald-600 dark:text-emerald-400">{formatPHP(row.net)}</td></tr>) : <tr><td colSpan={7} className="p-4 text-center text-muted-foreground">No payments recorded for this month.</td></tr>}</tbody></table></div></ReportSection>
+        <div className="mt-4 grid gap-4 lg:grid-cols-2"><ReportSection title="Expense breakdown" total={formatPHP(report.expenses.total)}><div className="space-y-2">{report.expenses.breakdown.length ? report.expenses.breakdown.map((row) => <div key={row.category} className="flex items-center justify-between gap-3 rounded-lg bg-background p-2 text-sm"><span className="text-foreground">{row.category}<small className="ml-2 text-xs text-muted-foreground">{row.count} record{row.count === 1 ? '' : 's'}</small></span><b className="text-foreground">{formatPHP(row.amount)}</b></div>) : <p className="text-sm text-muted-foreground">No expenses recorded.</p>}</div></ReportSection><ReportSection title="Salary by employee" total={formatPHP(report.salaries.released_total)}><div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-xs"><thead className="bg-muted text-muted-foreground"><tr><th className="p-2">Employee</th><th className="p-2">Pay date</th><th className="p-2">Status</th><th className="p-2 text-right">Net pay</th></tr></thead><tbody>{report.salaries.rows.length ? report.salaries.rows.map((row, index) => <tr key={`${row.employee}-${row.pay_date}-${index}`} className="border-t border-border"><td className="p-2 text-foreground">{row.employee}<span className="block text-muted-foreground">{row.email || ''}</span></td><td className="p-2 text-muted-foreground">{row.pay_date || '—'}</td><td className="p-2 capitalize text-muted-foreground">{row.status}</td><td className="p-2 text-right font-semibold text-foreground">{formatPHP(row.net_pay)}</td></tr>) : <tr><td colSpan={4} className="p-4 text-center text-muted-foreground">No payroll disbursements scheduled or released.</td></tr>}</tbody></table></div></ReportSection></div>
+        <div className="mt-4 grid gap-4 lg:grid-cols-3"><ReportSection title="Cash advances (C/A)" total={formatPHP(report.cash_advances.total)}><ReportRows rows={report.cash_advances.rows.map((row) => ({ date: row.date, label: row.description, amount: row.amount, detail: row.recorder || row.notes }))} /></ReportSection><ReportSection title="Cash out (C/O)" total={formatPHP(report.cash_out.total)}><ReportRows rows={report.cash_out.rows.map((row) => ({ date: row.date, label: row.description, amount: row.amount, detail: row.recorder || row.notes }))} /></ReportSection><ReportSection title="PayMongo cash-out / send-fund" total={formatPHP(report.paymongo_outflows.total)}><ReportRows rows={report.paymongo_outflows.rows.map((row) => ({ date: row.date, label: row.description, amount: row.amount, detail: [row.recipient, row.institution, row.reference].filter(Boolean).join(' · ') }))} /></ReportSection></div>
+        <section className="mt-4 rounded-xl border border-border bg-muted/50 p-3 text-xs text-muted-foreground"><b className="text-foreground">Report note:</b> Cash collector payments are included when their remittance was liquidated in the selected month. PayMongo fees use provider-confirmed values only. This report is read-only; “Download PDF” opens your browser’s Save as PDF dialog.</section>
+      </div>
+      <footer className="flex justify-end border-t border-border p-3"><button type="button" onClick={onClose} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Close report</button></footer>
+    </section>
+  </div>;
+}
+
+function ReportKpi({ label, value, detail, valueClass = 'text-foreground' }: { label: string; value: string; detail?: string; valueClass?: string }): React.JSX.Element {
+  return <article className="rounded-xl border border-border bg-background p-3"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{label}</p><p className={`mt-1 text-xl font-bold ${valueClass}`}>{value}</p>{detail && <p className="mt-1 text-xs capitalize text-muted-foreground">{detail}</p>}</article>;
+}
+
+function ReportSection({ title, total, children }: { title: string; total: string; children: React.ReactNode }): React.JSX.Element {
+  return <section className="mt-4 rounded-xl border border-border bg-card p-3"><div className="mb-3 flex items-center justify-between gap-3"><h3 className="font-semibold text-foreground">{title}</h3><b className="text-sm text-foreground">{total}</b></div>{children}</section>;
+}
+
+function ReportRows({ rows }: { rows: Array<{ date: string | null; label: string; amount: number; detail?: string | null }> }): React.JSX.Element {
+  return rows.length ? <div className="divide-y divide-border rounded-lg border border-border">{rows.map((row, index) => <div key={`${row.date}-${row.label}-${index}`} className="flex items-center justify-between gap-3 p-2 text-sm"><div><b className="text-foreground">{row.label}</b><span className="block text-xs text-muted-foreground">{row.date || '—'}{row.detail ? ` · ${row.detail}` : ''}</span></div><b className="shrink-0 text-foreground">{formatPHP(row.amount)}</b></div>)}</div> : <p className="text-sm text-muted-foreground">No records recorded.</p>;
 }
 
 function AnomalyDetailsDialog({ item, canCorrect, onClose, onChanged }: { item: Anomaly; canCorrect: boolean; onClose: () => void; onChanged: () => void }): React.JSX.Element {

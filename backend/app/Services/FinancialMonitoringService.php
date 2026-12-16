@@ -9,6 +9,8 @@ use App\Models\Payment;
 use App\Models\PaymentRefund;
 use App\Models\PaymongoCheckout;
 use App\Models\Remittance;
+use App\Models\StaffCashAdvance;
+use App\Models\StaffPayrollDisbursement;
 use App\Models\User;
 use App\Support\CurrentTenant;
 use Carbon\Carbon;
@@ -262,6 +264,246 @@ class FinancialMonitoringService
                 'A PayMongo fee is deducted only after PayMongo returns its actual fee and net amount; pending settlement records are never estimated.',
             ],
             'generated_at' => now(config('app.timezone', 'Asia/Manila'))->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Build the expanded, read-only monthly report shown from Financial
+     * Monitoring. It deliberately reuses the payment and financial-entry
+     * records that power the summary; opening the report never creates or
+     * changes a transaction.
+     *
+     * @return array<string, mixed>
+     */
+    public function report(?string $month = null): array
+    {
+        $summary = $this->summary($month);
+        $currentTenant = app(CurrentTenant::class)->get();
+        $tenantId = $currentTenant && ! $currentTenant->is_primary ? $currentTenant->id : null;
+        $period = $this->resolvePeriod($month);
+        $start = $period['start'];
+        $end = $period['end'];
+
+        $regularPayments = Payment::query()
+            ->with([
+                'customer:id,full_name,account_number',
+                'invoice:id,invoice_number',
+                'collector:id,name',
+                'paymongoCheckout:id,payment_id,provider_payment_method,provider_gross_amount,provider_fee,provider_net_amount,settlement_status',
+            ])
+            ->whereBetween('payment_date', [$start->toDateString(), $end->toDateString()])
+            ->where(fn ($query) => $query->where('payment_method', '!=', 'cash')->orWhereNull('collector_id'))
+            ->get();
+        $liquidatedCash = Payment::query()
+            ->with([
+                'customer:id,full_name,account_number',
+                'invoice:id,invoice_number',
+                'collector:id,name',
+                'remittance:id,liquidated_at,status',
+            ])
+            ->where('payment_method', 'cash')
+            ->whereNotNull('collector_id')
+            ->whereHas('remittance', fn ($query) => $query
+                ->whereNotNull('liquidated_at')
+                ->whereBetween('liquidated_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()]))
+            ->get();
+        $paymentRows = $regularPayments->concat($liquidatedCash)->sortByDesc(fn (Payment $payment) => $payment->remittance?->liquidated_at ?? $payment->payment_date)->values();
+
+        $payments = $paymentRows->map(function (Payment $payment): array {
+            $checkout = $payment->paymongoCheckout;
+            $channel = $checkout ? 'paymongo' : (strtolower((string) $payment->payment_method) === 'cash' ? 'cash' : strtolower((string) $payment->payment_method));
+            return [
+                'channel' => $channel,
+                'payment_number' => $payment->payment_number,
+                'invoice_number' => $payment->invoice?->invoice_number,
+                'customer_name' => $payment->customer?->full_name,
+                'account_number' => $payment->customer?->account_number,
+                'method' => $checkout?->provider_payment_method ?: $payment->payment_method,
+                'amount' => self::rounded((float) $payment->amount),
+                'fee' => self::rounded((float) ($checkout?->provider_fee ?? 0)),
+                'net' => self::rounded((float) $payment->amount - (float) ($checkout?->provider_fee ?? 0)),
+                'date' => ($payment->remittance?->liquidated_at ?? $payment->payment_date)?->toIso8601String(),
+                'collector' => $payment->collector?->name,
+                'remittance_status' => $payment->remittance?->status,
+            ];
+        })->values();
+
+        $entries = FinancialEntry::query()
+            ->with('recorder:id,name,email')
+            ->whereBetween('entry_date', [$start->toDateString(), $end->toDateString()])
+            ->latest('entry_date')
+            ->get();
+        $effect = static fn (FinancialEntry $entry): string => $entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in');
+        $expenseEntries = $entries->filter(fn (FinancialEntry $entry): bool => $effect($entry) === 'expense')->values();
+        $expenseRows = $expenseEntries->map(fn (FinancialEntry $entry): array => [
+            'date' => $entry->entry_date?->toDateString(),
+            'category' => $entry->category ?: $entry->type,
+            'description' => $entry->description,
+            'amount' => self::rounded((float) $entry->amount),
+            'payment_method' => $entry->payment_method,
+            'wallet' => $entry->source_wallet,
+            'recorder' => $entry->recorder?->name,
+            'notes' => $entry->notes,
+            'reference' => $entry->reference,
+        ])->values();
+        $expenseBreakdown = $expenseRows->groupBy(fn (array $row): string => trim(($row['category'] ?: 'Uncategorised').' · '.($row['description'] ?: 'Other')))
+            ->map(fn ($rows, string $category): array => [
+                'category' => $category,
+                'amount' => self::rounded((float) $rows->sum('amount')),
+                'count' => $rows->count(),
+            ])->sortByDesc('amount')->values()->all();
+
+        $salaryRows = StaffPayrollDisbursement::query()
+            ->with('user:id,name,email')
+            ->when($tenantId, fn ($query) => $query->whereHas('user.tenantMemberships', fn ($membership) => $membership
+                ->where('tenant_id', $tenantId)->where('status', 'active')))
+            ->whereBetween('pay_date', [$start->toDateString(), $end->toDateString()])
+            ->orderBy('pay_date')
+            ->orderBy('user_id')
+            ->get()
+            ->map(fn (StaffPayrollDisbursement $payroll): array => [
+                'employee' => $payroll->user?->name ?: 'Employee unavailable',
+                'email' => $payroll->user?->email,
+                'pay_date' => $payroll->pay_date?->toDateString(),
+                'status' => $payroll->status,
+                'gross_pay' => self::rounded((float) $payroll->gross_pay),
+                'deductions' => self::rounded((float) $payroll->total_deductions),
+                'net_pay' => self::rounded((float) $payroll->net_pay),
+                'release_method' => $payroll->release_method,
+                'released_at' => $payroll->released_at?->toIso8601String(),
+            ])->values();
+
+        $cashAdvanceRows = $entries->filter(function (FinancialEntry $entry) use ($effect): bool {
+            $label = strtolower(trim(($entry->category ?: '').' '.($entry->description ?: '').' '.($entry->type ?: '')));
+            return str_contains($label, 'c/a') || str_contains($label, 'cash advance');
+        })->map(fn (FinancialEntry $entry): array => [
+            'date' => $entry->entry_date?->toDateString(),
+            'description' => $entry->description,
+            'amount' => self::rounded((float) $entry->amount),
+            'payment_method' => $entry->payment_method,
+            'recorder' => $entry->recorder?->name,
+            'notes' => $entry->notes,
+        ])->values();
+        $cashAdvanceRows = $cashAdvanceRows->concat(StaffCashAdvance::query()
+            ->with('user:id,name')
+            ->when($tenantId, fn ($query) => $query->whereHas('user.tenantMemberships', fn ($membership) => $membership
+                ->where('tenant_id', $tenantId)->where('status', 'active')))
+            ->where(function ($query) use ($entries): void {
+                $entryIds = $entries->pluck('id')->filter()->values()->all();
+                $query->whereNull('financial_entry_id');
+                if ($entryIds !== []) $query->orWhereNotIn('financial_entry_id', $entryIds);
+            })
+            ->whereBetween('issued_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()])
+            ->get()
+            ->map(fn (StaffCashAdvance $advance): array => [
+                'date' => $advance->issued_at?->toDateString(),
+                'description' => 'Cash advance · '.($advance->user?->name ?: 'Employee unavailable'),
+                'amount' => self::rounded((float) $advance->amount),
+                'payment_method' => 'cash',
+                'recorder' => null,
+                'notes' => $advance->notes,
+            ]))->values();
+
+        $cashOutRows = $entries->filter(function (FinancialEntry $entry): bool {
+            $label = strtolower(trim(($entry->category ?: '').' '.($entry->description ?: '').' '.($entry->type ?: '')));
+            return str_contains($label, 'c/o') || str_contains($label, 'cash out') || str_contains($label, 'cash-out');
+        })->map(fn (FinancialEntry $entry): array => [
+            'date' => $entry->entry_date?->toDateString(),
+            'description' => $entry->description,
+            'amount' => self::rounded((float) $entry->amount),
+            'payment_method' => $entry->payment_method,
+            'recorder' => $entry->recorder?->name,
+            'notes' => $entry->notes,
+        ])->values();
+
+        $paymongoOutflows = $entries->filter(function (FinancialEntry $entry) use ($effect): bool {
+            return $entry->source_wallet === 'paymongo'
+                && in_array($effect($entry), ['expense', 'transfer'], true)
+                && (str_starts_with(strtolower((string) $entry->category), 'paymongo')
+                    || filled($entry->provider_transaction_id)
+                    || $entry->category === 'tenant_cashout');
+        })->map(fn (FinancialEntry $entry): array => [
+            'date' => $entry->entry_date?->toDateString(),
+            'category' => $entry->category ?: 'PayMongo outflow',
+            'description' => $entry->description,
+            'amount' => self::rounded((float) $entry->amount),
+            'recipient' => $entry->external_recipient_name,
+            'institution' => $entry->external_recipient_institution,
+            'reference' => $entry->provider_reference_number ?: $entry->reference,
+            'recorder' => $entry->recorder?->name,
+            'notes' => $entry->notes,
+        ])->values();
+
+        $cashTotal = self::rounded((float) $payments->where('channel', 'cash')->sum('amount'));
+        $paymongoGross = self::rounded((float) $payments->where('channel', 'paymongo')->sum('amount'));
+        $paymongoFees = self::rounded((float) $payments->where('channel', 'paymongo')->sum('fee'));
+        $otherCollections = self::rounded((float) $payments->reject(fn (array $row): bool => in_array($row['channel'], ['cash', 'paymongo'], true))->sum('amount'));
+        $revenue = self::rounded((float) ($summary['flow']['collections'] ?? ($cashTotal + $paymongoGross + $otherCollections)));
+        $expenseTotal = self::rounded((float) $expenseRows->sum('amount'));
+        $operatingProfit = self::rounded($revenue - $expenseTotal - $paymongoFees);
+        $paymongoOutflowTotal = self::rounded((float) $paymongoOutflows->sum('amount'));
+        $cashMovement = self::rounded($operatingProfit - $paymongoOutflowTotal);
+
+        $improvements = [];
+        if ($summary['flow']['collection_rate_percent'] !== null && $summary['flow']['collection_rate_percent'] < 90) {
+            $improvements[] = 'Collection rate is below 90%; prioritize overdue accounts and pending collector remittances.';
+        }
+        if (($summary['remittances']['pending_count'] ?? 0) > 0) {
+            $improvements[] = 'Liquidate and verify pending remittances before treating them as available cash.';
+        }
+        if (($summary['accounts_receivable']['overdue_balance'] ?? 0) > 0) {
+            $improvements[] = 'Review overdue receivables and schedule focused follow-up.';
+        }
+        if ($expenseTotal > $revenue && $revenue > 0) {
+            $improvements[] = 'Expenses exceed collected revenue; review fuel, payroll, advances, and other operating categories.';
+        }
+        if ($improvements === []) $improvements[] = 'Maintain current controls and continue reviewing the monthly cash and PayMongo detail.';
+
+        return [
+            'period' => $summary['period'],
+            'payments' => [
+                'cash_total' => $cashTotal,
+                'paymongo_gross' => $paymongoGross,
+                'paymongo_fees' => $paymongoFees,
+                'paymongo_net' => self::rounded($paymongoGross - $paymongoFees),
+                'other_collections' => $otherCollections,
+                'total_collected' => $revenue,
+                'rows' => $payments->all(),
+            ],
+            'expenses' => [
+                'total' => $expenseTotal,
+                'breakdown' => $expenseBreakdown,
+                'rows' => $expenseRows->all(),
+            ],
+            'salaries' => [
+                'released_total' => self::rounded((float) $salaryRows->whereIn('status', ['released', 'paid'])->sum('net_pay')),
+                'rows' => $salaryRows->all(),
+            ],
+            'cash_advances' => [
+                'total' => self::rounded((float) $cashAdvanceRows->sum('amount')),
+                'rows' => $cashAdvanceRows->all(),
+            ],
+            'cash_out' => [
+                'total' => self::rounded((float) $cashOutRows->sum('amount')),
+                'rows' => $cashOutRows->all(),
+            ],
+            'paymongo_outflows' => [
+                'total' => $paymongoOutflowTotal,
+                'rows' => $paymongoOutflows->all(),
+            ],
+            'profit' => [
+                'revenue' => $revenue,
+                'operating_expenses' => self::rounded($expenseTotal + $paymongoFees),
+                'operating_profit' => $operatingProfit,
+                'cash_movement_after_paymongo_outflows' => $cashMovement,
+                'status' => $operatingProfit > 0 ? 'profitable' : ($operatingProfit < 0 ? 'loss' : 'break_even'),
+            ],
+            'birdseye' => [
+                'headline' => $operatingProfit >= 0 ? 'The selected month is operating above break-even.' : 'The selected month is operating below break-even.',
+                'improvements' => $improvements,
+            ],
+            'daily_metrics' => $summary['daily_metrics'],
+            'generated_at' => $summary['generated_at'],
         ];
     }
 
