@@ -15,11 +15,15 @@ class WireguardPeerService
         $comment = $this->routerOsQuote("SolarNet WireGuard: {$peer->name}");
 
         $mikrotik = implode("\n", [
-            '# Review on the selected MikroTik before running. Existing VPN/firewall rules are not removed.',
-            ":if ([:len [/interface/wireguard find where name={$interface}]] = 0) do={ /interface/wireguard add name={$interface} listen-port={$peer->router_listen_port} comment={$comment} }",
+            '# One-time SolarNet setup. Review it before pasting into the selected MikroTik terminal.',
+            '# This script never exposes or changes the RouterOS private key.',
+            ":if ([:len [/interface/wireguard find where name={$interface}]] = 0) do={ /interface/wireguard add name={$interface} listen-port={$peer->router_listen_port} disabled=no comment={$comment} } else={ /interface/wireguard set [find where name={$interface}] listen-port={$peer->router_listen_port} disabled=no comment={$comment} }",
             ":if ([:len [/ip/address find where interface={$interface} and address=\"{$peer->peer_tunnel_address}\"]] = 0) do={ /ip/address add address=\"{$peer->peer_tunnel_address}\" interface={$interface} comment={$comment} }",
-            ":if ([:len [/interface/wireguard/peers find where interface={$interface} and public-key=\"{$peer->server_public_key}\"]] = 0) do={ /interface/wireguard/peers add interface={$interface} public-key=\"{$peer->server_public_key}\" endpoint-address={$endpoint} endpoint-port={$peer->server_port} allowed-address=\"{$serverIp}/32\" persistent-keepalive={$peer->persistent_keepalive}s comment={$comment} }",
-            '# The interface private key is generated and retained by RouterOS. Never paste it into SolarNet.',
+            ":if ([:len [/interface/wireguard/peers find where interface={$interface} and public-key=\"{$peer->server_public_key}\"]] = 0) do={ /interface/wireguard/peers add interface={$interface} public-key=\"{$peer->server_public_key}\" endpoint-address={$endpoint} endpoint-port={$peer->server_port} allowed-address=\"{$serverIp}/32\" persistent-keepalive={$peer->persistent_keepalive}s disabled=no comment={$comment} } else={ /interface/wireguard/peers set [find where interface={$interface} and public-key=\"{$peer->server_public_key}\"] endpoint-address={$endpoint} endpoint-port={$peer->server_port} allowed-address=\"{$serverIp}/32\" persistent-keepalive={$peer->persistent_keepalive}s disabled=no comment={$comment} }",
+            ':delay 3s',
+            ':put "SolarNet WireGuard configured. Pinging the VPS to trigger a handshake..."',
+            "/ping {$serverIp} count=4",
+            "/interface/wireguard/peers/print detail where interface={$interface} and public-key=\"{$peer->server_public_key}\"",
         ]);
 
         $vpsPeer = implode("\n", [
