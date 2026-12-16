@@ -86,7 +86,14 @@ class FinancialEntryController extends Controller
                 if (isset($wallets[$wallet])) $wallets[$wallet]['expenses'] += $amount;
             }
             if ($effect === 'transfer') {
-                if (isset($wallets[$entry->source_wallet])) $wallets[$entry->source_wallet]['transfers_out'] += $amount;
+                // Completing a PayMongo internal transfer only credits the
+                // selected bank ledger. It must not decrement the live
+                // provider wallet or make it appear spent in Daily Operations.
+                $paymongoInternalTransfer = $entry->source_wallet === 'paymongo'
+                    && in_array($entry->destination_wallet, ['bpi', 'landbank'], true);
+                if (! $paymongoInternalTransfer && isset($wallets[$entry->source_wallet])) {
+                    $wallets[$entry->source_wallet]['transfers_out'] += $amount;
+                }
                 if (isset($wallets[$entry->destination_wallet])) $wallets[$entry->destination_wallet]['transfers_in'] += $amount;
             }
             if ($effect === 'cash_in') {

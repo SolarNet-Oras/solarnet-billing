@@ -68,6 +68,29 @@ class FinancialMonitoringServiceTest extends TestCase
         $this->assertSame(500.0, $wallets['gcash']['balance']);
     }
 
+    public function test_paymongo_internal_transfer_only_credits_the_selected_bank_wallet(): void
+    {
+        $wallets = FinancialMonitoringService::calculateWallets(
+            [
+                ['payment_method' => 'online', 'wallet' => 'paymongo', 'amount' => 5000],
+            ],
+            [
+                [
+                    'type' => 'expense',
+                    'effect_type' => 'transfer',
+                    'source_wallet' => 'paymongo',
+                    'destination_wallet' => 'bpi',
+                    'amount' => 1200,
+                ],
+            ],
+        );
+
+        $this->assertSame(0.0, $wallets['paymongo']['transfers_out']);
+        $this->assertSame(5000.0, $wallets['paymongo']['balance']);
+        $this->assertSame(1200.0, $wallets['bpi']['transfers_in']);
+        $this->assertSame(1200.0, $wallets['bpi']['balance']);
+    }
+
     public function test_it_calculates_the_requested_80_percent_collectibles_plan_without_moving_funds(): void
     {
         $plan = FinancialMonitoringService::allocationPlan(10000);

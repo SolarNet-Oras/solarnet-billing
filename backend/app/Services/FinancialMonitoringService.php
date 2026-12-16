@@ -718,7 +718,15 @@ class FinancialMonitoringService
             if ($effect === 'transfer') {
                 $source = self::value($entry, 'source_wallet');
                 $destination = self::value($entry, 'destination_wallet');
-                if (isset($wallets[$source])) $wallets[$source]['transfers_out'] += $amount;
+                // Internal PayMongo classifications are bookkeeping only. The
+                // provider wallet remains live and is not reduced by this
+                // reconciliation action; only the selected bank ledger is
+                // credited. Keep all other transfers as normal movements.
+                $paymongoInternalTransfer = $source === 'paymongo'
+                    && in_array($destination, ['bpi', 'landbank'], true);
+                if (! $paymongoInternalTransfer && isset($wallets[$source])) {
+                    $wallets[$source]['transfers_out'] += $amount;
+                }
                 if (isset($wallets[$destination])) $wallets[$destination]['transfers_in'] += $amount;
             }
 
