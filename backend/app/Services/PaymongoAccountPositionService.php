@@ -44,12 +44,19 @@ class PaymongoAccountPositionService
                     }
                 }
 
+                $availableAmount = is_numeric($available) ? ((int) $available) / 100 : null;
+                $pendingAmount = is_numeric($pending) ? ((int) $pending) / 100 : null;
+
                 return [
-                    'available' => is_numeric($available) ? ((int) $available) / 100 : null,
-                    'pending' => is_numeric($pending) ? ((int) $pending) / 100 : null,
-                    'total_balance' => is_numeric($available) || is_numeric($pending)
-                        ? (((int) ($available ?? 0)) + ((int) ($pending ?? 0))) / 100
-                        : null,
+                    // PayMongo exposes these as two distinct balances. The live
+                    // wallet figure is the provider's available balance only;
+                    // pending settlement is not added to it.
+                    'available' => $availableAmount,
+                    'pending' => $pendingAmount,
+                    'live_balance' => $availableAmount,
+                    // Backwards-compatible API field. It intentionally mirrors
+                    // the provider's available balance and is no longer a sum.
+                    'total_balance' => $availableAmount,
                     'next_payout_amount' => is_numeric(data_get($nextPayout, 'amount')) ? ((int) data_get($nextPayout, 'amount')) / 100 : null,
                     'next_payout_receive_at' => is_numeric(data_get($nextPayout, 'receive_at'))
                         ? date(DATE_ATOM, (int) data_get($nextPayout, 'receive_at'))
@@ -70,7 +77,7 @@ class PaymongoAccountPositionService
     private function unavailable(string $message): array
     {
         return [
-            'available' => null, 'pending' => null, 'total_balance' => null,
+            'available' => null, 'pending' => null, 'live_balance' => null, 'total_balance' => null,
             'next_payout_amount' => null, 'next_payout_receive_at' => null,
             'currency' => 'PHP', 'livemode' => null, 'status' => 'unavailable',
             'message' => $message, 'refreshed_at' => now()->toIso8601String(),

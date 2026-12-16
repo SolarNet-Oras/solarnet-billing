@@ -25,7 +25,7 @@ type Wallet = { collections: number; processing_fees: number; cash_in: number; t
 type CashCount = { id: string; counted_amount: number; expected_cash_balance: number; variance: number; breakdown: Array<{ denomination: number; count: number; amount: number; kind: 'bill' | 'coin' }>; notes?: string | null; created_at: string; counter?: { name: string } };
 type CashPosition = { amount: number; baseline_at?: string | null; breakdown: CashCount['breakdown'] };
 type InstallationIncentive = { id:string; work_date:string; pool_amount:number; eligible_count:number; status:string; ticket?:{ticket_number:string;customer?:{full_name:string;account_number:string}}; allocations:Array<{id:string;share_amount:number;status:string;user?:{name:string}}> };
-type PaymongoPosition = { available: number | null; pending: number | null; total_balance: number | null; next_payout_amount: number | null; next_payout_receive_at: string | null; livemode: boolean | null; status: 'available' | 'unavailable'; message: string | null };
+type PaymongoPosition = { available: number | null; pending: number | null; live_balance: number | null; total_balance: number | null; next_payout_amount: number | null; next_payout_receive_at: string | null; livemode: boolean | null; status: 'available' | 'unavailable'; message: string | null };
 type Data = { collections: Entry[]; cash_in: Entry[]; transfers: Entry[]; expenses: Entry[]; installation_incentives?:InstallationIncentive[]; wallets: Record<'cash' | 'gcash' | 'paymongo' | 'bpi' | 'landbank', Wallet>; enabled_wallets?:{bpi:boolean;landbank:boolean}; wallet_balance_as_of?: string; paymongo_account_position?: PaymongoPosition; cash_count?: CashCount | null; cash_denomination_position?: CashPosition };
 
 function DailyOperationsPaymongoPosition({ position }: { position?: PaymongoPosition }): React.JSX.Element {
@@ -35,12 +35,12 @@ function DailyOperationsPaymongoPosition({ position }: { position?: PaymongoPosi
   }
 
   return <div className="mt-3 rounded-xl border border-violet-200 bg-violet-50/70 p-2.5 text-[11px] dark:border-violet-900/70 dark:bg-violet-950/20">
-    <div className="flex items-center justify-between gap-2"><b className="text-violet-900 dark:text-violet-200">Live PayMongo wallet · {position.livemode ? 'LIVE' : 'TEST'}</b><span className="font-bold text-foreground">{formatPHP(position.total_balance)}</span></div>
+    <div className="flex items-center justify-between gap-2"><b className="text-violet-900 dark:text-violet-200">Live PayMongo wallet · {position.livemode ? 'LIVE' : 'TEST'}</b><span className="font-bold text-foreground">{formatPHP(position.live_balance ?? position.available)}</span></div>
     <dl className="mt-2 space-y-1.5">
       <div className="flex items-center justify-between gap-2 rounded-lg bg-emerald-100/80 px-2 py-1.5 dark:bg-emerald-950/50"><dt className="font-semibold text-emerald-900 dark:text-emerald-200">Available to cash out</dt><dd className="font-black text-emerald-800 dark:text-emerald-200">{formatPHP(position.available)}</dd></div>
       <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-100/80 px-2 py-1.5 dark:bg-amber-950/50"><dt className="font-semibold text-amber-900 dark:text-amber-200">Pending · not available</dt><dd className="font-black text-amber-800 dark:text-amber-200">{formatPHP(position.pending)}</dd></div>
     </dl>
-    <p className="mt-2 leading-4 text-muted-foreground">PayMongo permits cash-out only from the available balance. Pending settlement is real wallet money but cannot be withdrawn yet.</p>
+    <p className="mt-2 leading-4 text-muted-foreground">The live wallet amount is PayMongo's exact available balance. Pending settlement is shown separately and is not added to the live figure.</p>
   </div>;
 }
 type Definition = { id: string; type: string; description: string; payment_method: string; effect_type?: string | null; source_wallet?: string | null; destination_wallet?: string | null; active?: boolean };
