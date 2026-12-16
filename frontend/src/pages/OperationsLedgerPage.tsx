@@ -50,7 +50,7 @@ const CASH_DENOMINATIONS = [{ denomination: 1000, kind: 'bill' }, { denomination
 const cashKey = (denomination: number, kind: string): string => `${denomination}_${kind}`;
 
 const METHOD_LABELS: Record<string, string> = {
-  cash: 'Cash', gcash: 'GCash', bank_bpi: 'BPI', bank_landbank: 'Landbank',
+  cash: 'Cash', gcash: 'GCash', paymongo: 'PayMongo', bank_bpi: 'BPI', bank_landbank: 'Landbank',
   add_to_cash: 'Add to Cash', add_to_gcash: 'Add to GCash',
   deposit_to_bpi: 'Deposit to BPI', deposit_to_landbank: 'Deposit to Landbank',
 };

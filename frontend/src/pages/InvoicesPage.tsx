@@ -27,9 +27,22 @@ import { useAuth } from '../hooks/useAuth';
 import { useLiveDataRefresh } from '../hooks/useLiveDataRefresh';
 import api from '../services/api';
 
-const paymentMethodLabels: Record<Payment['payment_method'], string> = {
+type ManualPaymentMethod = 'cash' | 'paymongo' | 'bank_bpi' | 'bank_landbank';
+type ManualPaymentMethodOption = { value: ManualPaymentMethod; label: string };
+
+const defaultManualPaymentMethods: ManualPaymentMethodOption[] = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'paymongo', label: 'PayMongo' },
+  { value: 'bank_bpi', label: 'BPI' },
+  { value: 'bank_landbank', label: 'LandBank' },
+];
+
+const paymentMethodLabels: Record<string, string> = {
   cash: 'Cash',
   bank_transfer: 'Bank Transfer',
+  bank_bpi: 'BPI',
+  bank_landbank: 'LandBank',
+  paymongo: 'PayMongo',
   mobile_money: 'GCash',
   credit_card: 'Credit Card',
   debit_card: 'Debit Card',
@@ -118,6 +131,7 @@ const InvoicesPage: React.FC = () => {
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
   const [printingOpenInvoices, setPrintingOpenInvoices] = useState(false);
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
+  const [availablePaymentMethods, setAvailablePaymentMethods] = useState<ManualPaymentMethodOption[]>(defaultManualPaymentMethods);
   const paymentSubmissionInFlight = useRef(false);
   const invoiceRequestSequence = useRef(0);
   const paymentAttemptId = useRef(newPaymentAttemptId());
@@ -138,7 +152,7 @@ const InvoicesPage: React.FC = () => {
 
   const [paymentData, setPaymentData] = useState({
     amount: 0,
-    payment_method: 'cash' as const,
+    payment_method: 'cash' as ManualPaymentMethod,
     payment_date: new Date().toISOString().split('T')[0],
     transaction_id: '',
     reference: '',
@@ -217,6 +231,19 @@ const InvoicesPage: React.FC = () => {
       const response = await invoiceService.getInvoices(params, signal);
       if (signal?.aborted || requestSequence !== invoiceRequestSequence.current) return;
       setInvoices(response.data);
+      const configuredMethods = (response as unknown as { payment_methods?: Array<{ value: string; label: string }> }).payment_methods;
+      if (Array.isArray(configuredMethods)) {
+        const methods = configuredMethods.filter((method): method is ManualPaymentMethodOption => (
+          ['cash', 'paymongo', 'bank_bpi', 'bank_landbank'].includes(method.value)
+          && typeof method.label === 'string'
+        ));
+        if (methods.length > 0) {
+          setAvailablePaymentMethods(methods);
+          setPaymentData((current) => methods.some((method) => method.value === current.payment_method)
+            ? current
+            : { ...current, payment_method: methods[0].value });
+        }
+      }
       const raw = response as unknown as { meta?: { last_page?: number; total?: number }; last_page?: number; total?: number };
       setTotalPages(raw.meta?.last_page ?? raw.last_page ?? 1);
       setTotalInvoices(raw.meta?.total ?? raw.total ?? response.data.length);
@@ -1133,16 +1160,11 @@ const InvoicesPage: React.FC = () => {
                     <label className="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
                     <select
                       value={paymentData.payment_method}
-                      onChange={(e) => setPaymentData({ ...paymentData, payment_method: e.target.value as any })}
+                      onChange={(e) => setPaymentData({ ...paymentData, payment_method: e.target.value as ManualPaymentMethod })}
                       className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                       required
                     >
-                      <option value="cash">Cash</option>
-                      <option value="bank_transfer">Bank Transfer</option>
-                      <option value="credit_card">Credit Card</option>
-                      <option value="debit_card">Debit Card</option>
-                      <option value="mobile_money">Mobile Money</option>
-                      <option value="other">Other</option>
+                      {availablePaymentMethods.map((method) => <option key={method.value} value={method.value}>{method.label}</option>)}
                     </select>
                   </div>}
 

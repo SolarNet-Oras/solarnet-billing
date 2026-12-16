@@ -61,6 +61,9 @@ class PaymentConfirmationEmailService
     {
         return match ($method) {
             'cash' => 'Cash',
+            'paymongo' => 'PayMongo',
+            'bank_bpi' => 'BPI',
+            'bank_landbank' => 'LandBank',
             'mobile_money' => 'GCash / mobile wallet',
             'bank_transfer' => 'Bank transfer',
             'credit_card' => 'Credit card',

@@ -38,7 +38,10 @@ export const invoiceService = {
     sort?: 'newest' | 'oldest' | 'due_soon' | 'due_latest' | 'customer_az' | 'balance_high' | 'balance_low';
     page?: number;
     per_page?: number;
-  }, signal?: AbortSignal): Promise<PaginatedResponse<Invoice> & { summary?: Record<string, unknown> }> => {
+  }, signal?: AbortSignal): Promise<PaginatedResponse<Invoice> & {
+    summary?: Record<string, unknown>;
+    payment_methods?: Array<{ value: 'cash' | 'paymongo' | 'bank_bpi' | 'bank_landbank'; label: string }>;
+  }> => {
     const response = await api.get('/invoices', { params, signal });
     return response.data;
   },

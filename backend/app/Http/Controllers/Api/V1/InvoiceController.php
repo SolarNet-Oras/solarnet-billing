@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\ActivityLog;
 use App\Models\PaymentAllocation;
 use App\Models\PaymongoCheckout;
+use App\Models\Setting;
 use App\Services\CashTenderCalculator;
 use App\Services\InvoiceService;
 use App\Services\InvoicePaymentLinkService;
@@ -18,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class InvoiceController extends Controller
 {
@@ -175,6 +177,10 @@ class InvoiceController extends Controller
                 ->whereNotIn('status', Invoice::NON_FULFILLING_CYCLE_STATUSES)
                 ->count(),
         ];
+        $payload['payment_methods'] = collect($this->availableManualPaymentMethods())
+            ->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])
+            ->values()
+            ->all();
 
         return response()->json($payload);
     }
@@ -543,9 +549,10 @@ class InvoiceController extends Controller
     {
         $invoice = Invoice::findOrFail($id);
 
+        $availablePaymentMethods = $this->availableManualPaymentMethods();
         $validator = Validator::make($request->all(), [
             'amount' => 'required|numeric|min:0.01',
-            'payment_method' => 'required|in:cash,bank_transfer,credit_card,debit_card,mobile_money,other',
+            'payment_method' => ['required', Rule::in(array_keys($availablePaymentMethods))],
             'payment_date' => 'nullable|date',
             'transaction_id' => 'nullable|string|max:255',
             'reference' => 'nullable|string|max:255',
@@ -627,6 +634,31 @@ class InvoiceController extends Controller
             'count' => (int) ($counts[$denomination] ?? 0),
             'amount' => $denomination * (int) ($counts[$denomination] ?? 0),
         ])->all();
+    }
+
+    /**
+     * Payment methods available to office staff when recording an invoice
+     * payment. Cash and PayMongo are application channels; bank wallets are
+     * included only when enabled in the tenant's payment settings.
+     *
+     * @return array<string, string>
+     */
+    private function availableManualPaymentMethods(): array
+    {
+        $methods = [
+            'cash' => 'Cash',
+            'paymongo' => 'PayMongo',
+        ];
+
+        if ((bool) Setting::get('payments.bpi_enabled', true)) {
+            $methods['bank_bpi'] = 'BPI';
+        }
+
+        if ((bool) Setting::get('payments.landbank_enabled', true)) {
+            $methods['bank_landbank'] = 'LandBank';
+        }
+
+        return $methods;
     }
 
     /**
