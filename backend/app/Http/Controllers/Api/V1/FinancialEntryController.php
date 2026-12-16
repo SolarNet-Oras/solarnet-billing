@@ -109,7 +109,7 @@ class FinancialEntryController extends Controller
             'allocations.user:id,name',
         ])->whereBetween('work_date', [$start, $end])->latest('work_date')->get();
 
-        $paymongoOutflows = $entries->filter(function (FinancialEntry $entry): bool {
+        $isPaymongoOutflow = static function (FinancialEntry $entry): bool {
             $effect = $entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in');
 
             return $entry->source_wallet === 'paymongo'
@@ -117,16 +117,18 @@ class FinancialEntryController extends Controller
                 && (str_starts_with(strtolower((string) $entry->category), 'paymongo')
                     || filled($entry->provider_transaction_id)
                     || $entry->category === 'tenant_cashout');
-        })->values();
+        };
 
         return response()->json(['data' => [
             'period' => $period,
             'wallet_balance_as_of' => $balanceDate,
             'collections' => $collections,
             'cash_in' => $entries->filter(fn (FinancialEntry $entry) => ($entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in')) === 'cash_in')->values(),
-            'transfers' => $entries->where('effect_type', 'transfer')->values(),
-            'expenses' => $entries->filter(fn (FinancialEntry $entry) => ($entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in')) === 'expense')->values(),
-            'paymongo_outflows' => $paymongoOutflows,
+            // PayMongo provider outflows remain in the append-only ledger and
+            // wallet balance, but are revealed only by the Financial
+            // Monitoring monthly report instead of Daily Operations.
+            'transfers' => $entries->filter(fn (FinancialEntry $entry) => $entry->effect_type === 'transfer' && ! $isPaymongoOutflow($entry))->values(),
+            'expenses' => $entries->filter(fn (FinancialEntry $entry) => ($entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in')) === 'expense' && ! $isPaymongoOutflow($entry))->values(),
             'wallets' => $wallets,
             'enabled_wallets' => [
                 'bpi' => (bool) Setting::get('payments.bpi_enabled', true),

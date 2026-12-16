@@ -352,6 +352,14 @@ class FinancialMonitoringService
                 'amount' => self::rounded((float) $rows->sum('amount')),
                 'count' => $rows->count(),
             ])->sortByDesc('amount')->values()->all();
+        $expenseWalletBreakdown = $expenseRows->groupBy(function (array $row): string {
+            $wallet = $row['wallet'] ?: self::walletFor($row['payment_method']);
+            return $wallet === 'other' ? 'unassigned' : $wallet;
+        })->map(fn ($rows, string $wallet): array => [
+            'wallet' => $wallet,
+            'amount' => self::rounded((float) $rows->sum('amount')),
+            'count' => $rows->count(),
+        ])->sortByDesc('amount')->values()->all();
 
         $salaryRows = StaffPayrollDisbursement::query()
             ->with('user:id,name,email')
@@ -473,6 +481,7 @@ class FinancialMonitoringService
             'expenses' => [
                 'total' => $expenseTotal,
                 'breakdown' => $expenseBreakdown,
+                'wallet_breakdown' => $expenseWalletBreakdown,
                 'rows' => $expenseRows->all(),
             ],
             'salaries' => [
