@@ -11,6 +11,7 @@ const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const attendanceLogin = location.pathname.startsWith('/attendance-app/');
+  const billingLogin = window.location.hostname.toLowerCase() === 'billing.solarnetportal.com';
   const { login } = useAuth();
   const [branding, setBranding] = useState({ name: 'Solarnet Internet', logo_url: '' });
   
@@ -160,7 +161,7 @@ const LoginPage: React.FC = () => {
 
           {!attendanceLogin && <div className="mt-6 text-center">
             <Link to="/forgot-password" className="text-sm font-medium text-primary hover:underline">Forgot your password?</Link>
-            <p className="mt-2 text-xs text-muted-foreground">Need a staff account? <Link to="/staff-signup" className="font-medium text-primary hover:underline">Submit a signup request</Link>.</p>
+            {!billingLogin && <p className="mt-2 text-xs text-muted-foreground">Need a staff account? <Link to="/staff-signup" className="font-medium text-primary hover:underline">Submit a signup request</Link>.</p>}
           </div>}
         </div>
 
