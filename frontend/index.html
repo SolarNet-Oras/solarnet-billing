@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="preload" as="image" href="/solarnet-loading-logo.png?v=20261129" fetchpriority="high" />
     <meta charset="UTF-8" />
     <link id="company-favicon" rel="icon" type="image/png" sizes="192x192" href="/solarnet-company-logo-192.png?v=20261015-official" />
     <link rel="shortcut icon" type="image/png" href="/solarnet-company-logo-192.png?v=20261015-official" />
@@ -115,7 +116,7 @@
         setTimeout(remove, 3000);
       })();
     </script>
-    <script>document.getElementById('solarnet-boot-screen')?.remove();</script>
+    <script>document.getElementById('solarnet-boot-screen')?.remove(); document.querySelector('#root img[data-solarnet-loading-logo]')?.remove();</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

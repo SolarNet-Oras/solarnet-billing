@@ -212,8 +212,11 @@ class RemittanceController extends Controller
     {
         $data = $request->validate([
             'amount' => 'required|numeric|min:0.01',
-            'payment_method' => 'required|in:cash,bank_transfer',
+            'payment_method' => 'required|in:cash,bank_transfer,check',
             'reference' => 'nullable|string|max:255',
+            'check_bank' => 'required_if:payment_method,check|in:DBP,BDO,Landbank,BPI,Security Bank',
+            'check_name' => 'required_if:payment_method,check|string|max:255',
+            'check_number' => 'required_if:payment_method,check|string|max:100',
             'transaction_id' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:1000',
             'payer_signature' => 'required_if:payment_method,cash|string|starts_with:data:image/png;base64,|max:500000',
