@@ -226,7 +226,6 @@ class FinancialEntryController extends Controller
     {
         return response()->json(['data' => User::query()
             ->where('is_active', true)
-            ->whereDoesntHave('roles', fn ($query) => $query->where('name', 'super_admin'))
             ->whereHas('compensation')
             ->orderBy('name')
             ->get(['id', 'name'])]);
