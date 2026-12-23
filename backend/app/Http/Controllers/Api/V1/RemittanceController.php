@@ -39,7 +39,7 @@ class RemittanceController extends Controller
             ? (string) $request->query('sort')
             : 'due_date';
 
-        $invoiceQuery = Invoice::with('customer:id,account_number,full_name,address,contact_number')
+        $invoiceQuery = Invoice::with('customer:id,account_number,full_name,address,contact_number,status')
             ->where('balance', '>', 0)
             ->whereDate('due_date', '<=', $today)
             ->whereIn('status', ['sent', 'overdue', 'partial'])
