@@ -36,6 +36,7 @@ export default function RemittancesPage() {
   const [paymentInvoice, setPaymentInvoice] = useState<Invoice | null>(null);
   const [paymentContext, setPaymentContext] = useState<'standard' | 'smart_planner'>('standard');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'mobile_money' | 'bank_transfer'>('cash');
+  const [bankName, setBankName] = useState<'BPI' | 'Landbank'>('BPI');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [reference, setReference] = useState('');
   const [checkout, setCheckout] = useState<Checkout | null>(null);
@@ -177,7 +178,7 @@ export default function RemittancesPage() {
       const response = await api.post(paymentPath, {
         amount,
         payment_method: paymentMethod,
-        reference: reference.trim() || undefined,
+        reference: paymentMethod === 'bank_transfer' ? `${bankName} — ${reference.trim()}` : (reference.trim() || undefined),
         payer_signature: paymentMethod === 'cash' ? signatureCanvas.current?.toDataURL('image/png') : undefined,
         payer_signature_fingerprint: paymentMethod === 'cash' ? signatureFingerprint() : undefined,
         signature_signer_type: paymentMethod === 'cash' ? (familySigner ? 'family' : 'client') : undefined,
