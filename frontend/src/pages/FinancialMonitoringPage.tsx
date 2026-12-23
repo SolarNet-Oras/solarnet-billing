@@ -7,7 +7,7 @@ import api from '@/services/api';
 import { useAuth } from '@/hooks/useAuth';
 import { useLiveDataRefresh } from '@/hooks/useLiveDataRefresh';
 
-type WalletName = 'cash' | 'gcash' | 'paymongo' | 'bpi' | 'landbank' | 'online';
+type WalletName = 'cash' | 'gcash' | 'paymongo' | 'bpi' | 'landbank' | 'check' | 'online';
 type Wallet = {
   collections: number;
   cash_in: number;
@@ -74,6 +74,7 @@ const WALLET_DISPLAY: Array<{ key: WalletName; label: string; accent: string }> 
   { key: 'gcash', label: 'GCash + PayMongo', accent: 'text-violet-600 dark:text-violet-400' },
   { key: 'bpi', label: 'BPI', accent: 'text-blue-600 dark:text-blue-400' },
   { key: 'landbank', label: 'Landbank', accent: 'text-cyan-600 dark:text-cyan-400' },
+  { key: 'check', label: 'Check Payment', accent: 'text-amber-600 dark:text-amber-400' },
 ];
 
 const currentMonth = (): string => new Date().toISOString().slice(0, 7);
