@@ -168,6 +168,27 @@ class AuthController extends Controller
         // Assign default 'customer' role for public registration
         $user->assignRole('customer');
 
+        // Accounts created through the private billing surface must be owned by
+        // SolarNet immediately.  Without this membership, the billing login
+        // guard would incorrectly classify the new account as tenant-only.
+        if (mb_strtolower($request->getHost()) === mb_strtolower((string) config('saas.domains.billing'))) {
+            $primaryTenant = Tenant::query()
+                ->where('slug', config('saas.primary_tenant_slug'))
+                ->where('is_primary', true)
+                ->where('status', 'active')
+                ->first();
+
+            if ($primaryTenant) {
+                TenantMembership::query()->create([
+                    'tenant_id' => $primaryTenant->id,
+                    'user_id' => $user->id,
+                    'membership_role' => 'legacy_staff',
+                    'status' => 'active',
+                    'is_owner' => false,
+                ]);
+            }
+        }
+
         $token = JWTAuth::fromUser($user);
 
         return response()->json([
