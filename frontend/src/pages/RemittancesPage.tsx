@@ -314,6 +314,45 @@ export default function RemittancesPage() {
     {collector ? <>
       <section className="flex flex-col gap-4 rounded-2xl border bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm text-muted-foreground">Pending remittance</p><p className="text-3xl font-bold">{peso(unremitted)}</p><p className="mt-1 text-xs text-muted-foreground">Only recorded cash requires cashier liquidation. PayMongo GCash payments settle directly to the invoice.</p></div><button disabled={!unremitted || busy} onClick={() => void submitRemittance()} className="shrink-0 rounded-xl bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"><Send className="mr-2 inline h-4 w-4" />Submit remittance</button></section>
       <SmartCollectorPlanner onCollect={(invoice) => openPayment(invoice as Invoice, 'smart_planner')} />
+      <div className="space-y-2 md:hidden">
+        {invoices.map((invoice) => {
+          const overdue = new Date(`${invoice.due_date.slice(0, 10)}T00:00:00`) < new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00');
+          const customerStatus = String(invoice.customer?.status || '').toLowerCase();
+          const disconnected = customerStatus === 'expired';
+          const suspended = customerStatus === 'suspended';
+          const connectionLabel = disconnected ? 'Disconnected' : suspended ? 'Suspended' : 'Active';
+
+          return (
+            <article key={invoice.id} className="rounded-xl border bg-card p-3 shadow-sm">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{invoice.customer?.full_name || 'Client record unavailable'}</p>
+                  <p className="text-xs text-muted-foreground">{invoice.customer?.account_number || 'No account number'}</p>
+                  <p className="truncate text-xs text-muted-foreground">{invoice.customer?.address || 'Address not recorded'}</p>
+                </div>
+                <p className="shrink-0 text-right text-lg font-bold">{peso(invoice.balance)}</p>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className={`rounded-full px-2 py-1 font-semibold ${overdue ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
+                  {overdue ? 'Overdue' : 'Due'} - {invoice.due_date.slice(0, 10)}
+                </span>
+                <span className={`rounded-full px-2 py-1 font-semibold ${disconnected ? 'bg-red-600 text-white' : suspended ? 'bg-amber-100 text-amber-800 ring-1 ring-amber-400' : 'bg-emerald-100 text-emerald-700'}`}>
+                  {connectionLabel}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {invoice.invoice_number}
+                {Number(invoice.previous_balance || 0) > 0 ? ` - Previous balance ${peso(Number(invoice.previous_balance))}` : ''}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => openPayment(invoice)} className="rounded-lg bg-primary px-2 py-2 text-xs font-semibold text-primary-foreground">Receive payment</button>
+                <button type="button" onClick={() => { setAttemptTarget(invoice); setAttemptReason('not_around'); setAttemptVisitDate(''); }} className="rounded-lg border border-amber-500 px-2 py-2 text-xs font-semibold text-amber-700 hover:bg-amber-50" aria-label={`Record collection attempt for ${invoice.customer?.full_name || 'client'}`}>Attempt</button>
+              </div>
+            </article>
+          );
+        })}
+        {!invoices.length && <div className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">No unpaid invoices are due today or overdue.</div>}
+      </div>
       <form onSubmit={(event) => { event.preventDefault(); void load(collectionSearch, collectionSort); }} className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-end">
         <label className="text-sm font-medium">Search collections<input value={collectionSearch} onChange={(event) => setCollectionSearch(event.target.value)} placeholder="Client, account, address, or invoice" className="mt-1 w-full rounded-lg border bg-background px-3 py-2" /></label>
         <label className="text-sm font-medium">Sort by<select value={collectionSort} onChange={(event) => setCollectionSort(event.target.value as 'due_date' | 'address')} className="mt-1 w-full rounded-lg border bg-background px-3 py-2"><option value="due_date">Due date</option><option value="address">Address A to Z</option></select></label>
@@ -344,7 +383,7 @@ export default function RemittancesPage() {
   {paymentInvoice && paymentMethod === 'bank_transfer' && <div className="fixed left-1/2 top-[calc(50%-18px)] z-[70] w-[calc(min(100vw-2rem,26rem)-2rem)] max-w-md -translate-x-1/2 rounded-lg border border-primary/40 bg-card p-2 shadow-lg"><label className="text-xs font-semibold text-muted-foreground">Bank<select value={bankName} onChange={(event) => setBankName(event.target.value as 'BPI' | 'Landbank')} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 text-sm"><option>BPI</option><option>Landbank</option></select></label></div>}
   {attemptTarget && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4"><div className="w-full max-w-md rounded-2xl bg-card p-5 shadow-2xl"><h2 className="text-lg font-bold">Collection attempt</h2><p className="mt-1 text-sm text-muted-foreground">{attemptTarget.customer?.full_name} · {attemptTarget.invoice_number}</p><label className="mt-4 block text-sm font-medium">Result<select value={attemptReason} onChange={event => setAttemptReason(event.target.value)} className="mt-1 w-full rounded-lg border bg-background p-2"><option value="not_around">Client is not around</option><option value="no_money">No money available</option><option value="refused">Refused to pay</option></select></label><label className="mt-3 block text-sm font-medium">Next visit date<input type="date" value={attemptVisitDate} onChange={event => setAttemptVisitDate(event.target.value)} className="mt-1 w-full rounded-lg border bg-background p-2" /></label><div className="mt-5 flex justify-end gap-2"><button type="button" onClick={() => setAttemptTarget(null)} className="rounded-lg border px-4 py-2">Cancel</button><button type="button" onClick={saveAttempt} className="rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground">Save attempt</button></div></div></div>}
     {collector && <><button type="button" onClick={() => setShowAttemptPicker(true)} className="fixed bottom-5 right-5 z-40 rounded-lg border border-amber-400 bg-amber-500 px-3 py-2 text-sm font-semibold text-white shadow-lg hover:bg-amber-600" aria-label="Record collection attempt">⚑ Attempt</button>{showAttemptPicker && <div className="fixed inset-0 z-[75] flex items-end justify-end bg-black/40 p-4 sm:items-center sm:justify-center"><div className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-card p-5 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold">Record collection attempt</h2><p className="mt-1 text-sm text-muted-foreground">Choose the client you visited. The attempt is saved locally on this device and appears on the matching attempt card.</p></div><button type="button" onClick={() => setShowAttemptPicker(false)} aria-label="Close attempt list"><X /></button></div><div className="mt-4 space-y-2">{invoices.map((invoice) => <button type="button" key={invoice.id} onClick={() => { setAttemptTarget(invoice); setAttemptReason('not_around'); setAttemptVisitDate(''); setShowAttemptPicker(false); }} className="w-full rounded-xl border p-3 text-left hover:border-amber-500 hover:bg-amber-50"><p className="font-semibold">{invoice.customer?.full_name || 'Client'}</p><p className="text-xs text-muted-foreground">{invoice.customer?.account_number || ''} · {invoice.invoice_number} · {peso(invoice.balance)}</p></button>)}{!invoices.length && <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">No current collection clients are loaded. Search or clear the dashboard filter first.</p>}</div></div></div>}</>}
-    <style>{`button.fixed.bottom-5.right-5.z-40[aria-label="Record collection attempt"] { display: none !important; } button[title="Record collection attempt"] { font-size: 0; min-width: 4.75rem; } button[title="Record collection attempt"]::after { content: "Attempt"; font-size: 0.75rem; }`}</style>
+    <style>{`button.fixed.bottom-5.right-5.z-40[aria-label="Record collection attempt"] { display: none !important; } button[title="Record collection attempt"] { font-size: 0; min-width: 4.75rem; } button[title="Record collection attempt"]::after { content: "Attempt"; font-size: 0.75rem; } @media (max-width: 767px) { main > section.overflow-x-auto > table { display: none; } }`}</style>
   </main></DashboardLayout>;
 }
 
