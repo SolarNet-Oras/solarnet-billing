@@ -502,7 +502,9 @@ const NewDashboardPageContent: React.FC = () => {
               ['Total collectibles', peso(metrics?.collectible ?? 0), 'bg-violet-600'],
               ['Total collected', peso(metrics?.total_collected ?? 0), 'bg-cyan-600'],
               ['Collection rate', `${metrics?.collection_rate ?? 0}%`, 'bg-orange-600'],
-              ['Attempts', collectionAttempts.length, 'bg-amber-700'],
+              ['1st attempt', collectionAttempts.filter((attempt) => Number(attempt.attempt_number || 1) === 1).length, 'bg-amber-600'],
+              ['2nd attempt', collectionAttempts.filter((attempt) => Number(attempt.attempt_number) === 2).length, 'bg-orange-600'],
+              ['3rd+ attempts', collectionAttempts.filter((attempt) => Number(attempt.attempt_number) >= 3).length, 'bg-red-700'],
              ].map(([label, value, color]) => { const name = String(label).toLowerCase(); const paid = name.startsWith('paid'); const linked = !paid; const query = name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : ''; return <button type="button" key={String(label)} disabled={!linked} onClick={() => linked && window.location.assign(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>; })}</div>}
          </section>
 
