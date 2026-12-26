@@ -15,7 +15,7 @@ const isTrackingShift = (): boolean => {
 };
 
 export default function MandatoryFieldLocation(): React.JSX.Element | null {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const watchId = useRef<number | null>(null);
   const lastUploadAt = useRef(0);
   const uploading = useRef(false);
@@ -125,17 +125,9 @@ export default function MandatoryFieldLocation(): React.JSX.Element | null {
     </div>;
   }
 
-  return <div className="fixed inset-0 z-[200] grid place-items-center bg-slate-950/95 p-4 backdrop-blur" role="alertdialog" aria-modal="true" aria-labelledby="location-required-title">
-    <section className="w-full max-w-md rounded-2xl border border-amber-400/40 bg-slate-900 p-6 text-center text-white shadow-2xl">
-      <ShieldAlert className="mx-auto h-12 w-12 text-amber-300" />
-      <h1 id="location-required-title" className="mt-4 text-xl font-bold">Work location is required</h1>
-      <p className="mt-2 text-sm leading-6 text-slate-200">Collector and technician access requires a current work location. Enable location for SolarNet in this device's browser or app settings.</p>
-      <p className="mt-3 text-xs text-slate-400">The application remains locked until a real GPS position is accepted. A website cannot change the phone's Always Allow setting for you.</p>
-      {detail && <p className="mt-3 rounded-lg border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-100">{detail}</p>}
-      <button type="button" onClick={() => { setState('starting'); requestFreshPosition(true); }} className="mt-5 w-full rounded-xl bg-amber-400 px-4 py-3 font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-60" disabled={state === 'starting'}>
-        {state === 'starting' ? 'Checking precise location...' : 'Allow location and continue'}
-      </button>
-      <button type="button" onClick={() => void logout()} className="mt-3 text-sm font-semibold text-slate-300 underline underline-offset-4 hover:text-white">Sign out</button>
-    </section>
+  return <div role="status" className="fixed bottom-3 left-3 z-[70] flex max-w-[calc(100vw-1.5rem)] items-center gap-2 rounded-xl border border-amber-400/50 bg-slate-950/90 px-3 py-2 text-xs text-amber-100 shadow-lg backdrop-blur lg:left-[17rem]">
+    <ShieldAlert className="h-4 w-4 shrink-0 text-amber-300" />
+    <span className="min-w-0">{state === 'starting' ? 'GPS is checking in the background.' : detail || 'GPS is unavailable; transactions remain available.'}</span>
+    {state !== 'starting' && <button type="button" onClick={() => { setState('starting'); requestFreshPosition(true); }} className="shrink-0 rounded-md bg-amber-400 px-2 py-1 font-bold text-slate-950 hover:bg-amber-300">Retry</button>}
   </div>;
 }

@@ -1,49 +1,35 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <link rel="preload" as="image" href="/solarnet-loading-logo.png?v=20261129" fetchpriority="high" />
     <meta charset="UTF-8" />
     <link id="company-favicon" rel="icon" type="image/png" sizes="192x192" href="/solarnet-company-logo-192.png?v=20261015-official" />
     <link rel="shortcut icon" type="image/png" href="/solarnet-company-logo-192.png?v=20261015-official" />
     <link id="company-apple-touch-icon" rel="apple-touch-icon" sizes="192x192" href="/solarnet-company-logo-192.png?v=20261015-official" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
     <meta name="theme-color" content="#0f172a" />
-    <link rel="preload" as="image" href="/christmas-referral-promo-2026.jpg" fetchpriority="high" />
-    <script
-      async
-      src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5502362453623485"
-      crossorigin="anonymous"
-    ></script>
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-5502362453623485" crossorigin="anonymous"></script>
     <script>
       (() => {
         try {
           const preference = localStorage.getItem('solarnet-theme') || localStorage.getItem('theme') || 'system';
-          const resolved = preference === 'system'
-            ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-            : preference;
+          const resolved = preference === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : preference;
           document.documentElement.classList.remove('light', 'dark');
           document.documentElement.classList.add(resolved === 'dark' ? 'dark' : 'light');
           document.documentElement.dataset.theme = preference;
           document.documentElement.style.colorScheme = resolved === 'dark' ? 'dark' : 'light';
           const themeMeta = document.querySelector('meta[name="theme-color"]');
           if (themeMeta) themeMeta.setAttribute('content', resolved === 'dark' ? '#020817' : '#eef2f7');
-        } catch (_) { /* use the light CSS defaults if storage is unavailable */ }
+        } catch (_) { /* use CSS defaults if storage is unavailable */ }
       })();
     </script>
     <script>
       (() => {
-        const attendance = window.location.hostname.startsWith('attendance.')
-          || window.location.pathname === '/attendance-app'
-          || window.location.pathname.startsWith('/attendance-app/');
+        const attendance = window.location.hostname.startsWith('attendance.') || window.location.pathname === '/attendance-app' || window.location.pathname.startsWith('/attendance-app/');
         const staff = window.location.hostname.startsWith('billing.');
         const manifest = document.createElement('link');
         manifest.id = 'application-manifest';
         manifest.rel = 'manifest';
-        manifest.href = attendance
-          ? '/api/v1/attendance-app/manifest.webmanifest'
-          : staff
-            ? '/api/v1/admin-app/manifest.webmanifest'
-            : '/api/v1/customer-portal/manifest.webmanifest';
+        manifest.href = attendance ? '/api/v1/attendance-app/manifest.webmanifest' : staff ? '/api/v1/admin-app/manifest.webmanifest' : '/api/v1/customer-portal/manifest.webmanifest';
         document.head.appendChild(manifest);
       })();
     </script>
@@ -51,18 +37,13 @@
     <script>
       (() => {
         const isStaffDomain = window.location.hostname.startsWith('billing.');
-        const isAttendanceApp = window.location.hostname.startsWith('attendance.')
-          || window.location.pathname === '/attendance-app'
-          || window.location.pathname.startsWith('/attendance-app/');
+        const isAttendanceApp = window.location.hostname.startsWith('attendance.') || window.location.pathname === '/attendance-app' || window.location.pathname.startsWith('/attendance-app/');
         if (isAttendanceApp) {
           document.title = 'SolarNet Attendance';
           const touchIcon = document.getElementById('company-apple-touch-icon');
           if (touchIcon) touchIcon.setAttribute('href', '/solarnet-attendance-icon-192.png?v=20260914-attendance');
           const favicon = document.getElementById('company-favicon');
-          if (favicon) {
-            favicon.setAttribute('type', 'image/png');
-            favicon.setAttribute('href', '/solarnet-attendance-icon-192.png?v=20260914-attendance');
-          }
+          if (favicon) favicon.setAttribute('href', '/solarnet-attendance-icon-192.png?v=20260914-attendance');
         } else if (isStaffDomain) {
           document.title = 'SolarNet Staff';
         }
@@ -75,48 +56,8 @@
     </script>
   </head>
   <body>
-    <div id="solarnet-static-splash" style="position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(145deg,#eaf8ff,#54b9f5 48%,#0874d1);font-family:Arial,sans-serif;text-align:center;color:#082d72">
-      <div style="width:min(100%,720px);padding:36px 24px;border-radius:28px;background:rgba(255,255,255,.9);box-shadow:0 24px 70px rgba(3,76,155,.33)">
-        <img src="/solarnet-loading-logo.png?v=20261129" alt="SolarNet" style="display:block;width:min(100%,280px);height:auto;margin:0 auto 18px;border-radius:50%" />
-        <strong style="display:block;font-size:clamp(26px,5vw,48px);font-style:italic">Loading...</strong>
-        <div style="margin:24px auto 14px;max-width:500px;height:22px;overflow:hidden;border:5px solid #087de0;border-radius:99px;background:#eaf3fb"><div style="height:100%;width:58%;border-radius:99px;background:linear-gradient(90deg,#0068ff,#24d7ff,#0068ff);background-size:200% 100%;animation:solarnet-static-progress 1.4s linear infinite"></div></div>
-        <p style="margin:0;font-size:18px;font-weight:700;letter-spacing:.08em">Please wait...</p>
-        <p style="margin:20px 0 0;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#315b99">Fast internet · Reliable connection · Affordable service</p>
-      </div>
-      <style>@keyframes solarnet-static-progress{to{background-position:200% 0}}</style>
-    </div>
-    <script>setTimeout(() => document.getElementById('solarnet-static-splash')?.remove(), 3000);</script>
-    <div id="root"><div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(circle at 18% 15%,#fff6c7 0,#fff6c700 20%),linear-gradient(145deg,#eaf8ff 0%,#54b9f5 48%,#0874d1 100%);font-family:Arial,sans-serif;text-align:center;color:#082d72"><div style="width:min(100%,720px);padding:42px 28px;border-radius:28px;background:#ffffffd9;box-shadow:0 24px 70px #034c9b55;backdrop-filter:blur(8px)"><div style="font-size:clamp(36px,8vw,74px);font-weight:900;letter-spacing:-.06em;color:#123d91;text-shadow:0 3px 0 #fff">Solar<span style="color:#087de0">Net</span></div><div style="margin:8px auto 26px;width:180px;height:7px;border-radius:99px;background:#ffd21a;box-shadow:0 0 18px #ffd21a99"></div><div style="font-size:clamp(26px,5vw,48px);font-weight:800;font-style:italic">Loading…</div><div style="margin:24px auto 14px;max-width:500px;height:22px;overflow:hidden;border:5px solid #087de0;border-radius:99px;background:#eaf3fb;box-shadow:0 0 16px #087de099"><div style="height:100%;width:58%;border-radius:99px;background:linear-gradient(90deg,#0068ff,#24d7ff,#0068ff);background-size:200% 100%;animation:solarnet-loading 1.4s linear infinite"></div></div><p style="margin:0;font-size:18px;font-weight:700;letter-spacing:.08em">Please wait…</p><p style="margin:24px 0 0;font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#315b99">Fast internet · Reliable connection · Affordable service</p></div><style>@keyframes solarnet-loading{to{background-position:200% 0}}</style></div>
-    </div>
+    <div id="root"></div>
     <noscript><div style="padding:24px;font-family:Arial,sans-serif">JavaScript must be enabled to use the SolarNet Customer Portal.</div></noscript>
-    <script>
-      (() => {
-        const root = document.getElementById('root');
-        const shell = root?.firstElementChild;
-        if (!shell || shell.querySelector('[data-solarnet-loading-logo]')) return;
-        const logo = document.createElement('img');
-        logo.src = '/solarnet-loading-logo.png';
-        logo.alt = 'SolarNet';
-        logo.dataset.solarnetLoadingLogo = 'true';
-        logo.style.cssText = 'display:block;width:min(100%,280px);height:auto;margin:0 auto 18px;border-radius:50%;box-shadow:0 12px 30px #034c9b44';
-        const brand = shell.querySelector('div > div');
-        if (brand) brand.replaceWith(logo);
-      })();
-    </script>
-    <script>
-      (() => {
-        const root = document.getElementById('root');
-        if (!root || document.getElementById('solarnet-boot-screen')) return;
-        const boot = document.createElement('div');
-        boot.id = 'solarnet-boot-screen';
-        boot.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(145deg,#eaf8ff,#54b9f5 48%,#0874d1);font-family:Arial,sans-serif;text-align:center;color:#082d72';
-        boot.innerHTML = '<div style="width:min(100%,720px);padding:42px 28px;border-radius:28px;background:rgba(255,255,255,.86);box-shadow:0 24px 70px rgba(3,76,155,.33)"><img src="/solarnet-loading-logo.png" alt="SolarNet" style="display:block;width:min(100%,280px);height:auto;margin:0 auto 18px;border-radius:50%"><div style="font-size:clamp(26px,5vw,48px);font-weight:800;font-style:italic">Loading...</div><div style="margin:24px auto 14px;max-width:500px;height:22px;overflow:hidden;border:5px solid #087de0;border-radius:99px;background:#eaf3fb"><div style="height:100%;width:58%;border-radius:99px;background:linear-gradient(90deg,#0068ff,#24d7ff,#0068ff);background-size:200% 100%;animation:solarnet-boot-progress 1.4s linear infinite"></div></div><p style="margin:0;font-size:18px;font-weight:700;letter-spacing:.08em">Please wait...</p><p style="margin:24px 0 0;font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:#315b99">Fast internet · Reliable connection · Affordable service</p></div><style>@keyframes solarnet-boot-progress{to{background-position:200% 0}}</style>';
-        document.body.appendChild(boot);
-        const remove = () => boot.remove();
-        setTimeout(remove, 3000);
-      })();
-    </script>
-    <script>document.getElementById('solarnet-boot-screen')?.remove(); document.querySelector('#root img[data-solarnet-loading-logo]')?.remove();</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

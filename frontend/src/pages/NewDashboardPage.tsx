@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Activity,
   Banknote,
@@ -234,6 +235,7 @@ const MetricTile = ({ label, value, Icon, tone }: { label: string; value: string
 
 const NewDashboardPageContent: React.FC = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const collector = [user?.role, ...(user?.roles || []).map((role) => typeof role === 'string' ? role : role.name)]
     .filter(Boolean)
     .some((role) => String(role).trim().toLowerCase() === 'collector');
@@ -548,7 +550,7 @@ const NewDashboardPageContent: React.FC = () => {
               ['1st attempt', collectionAttempts.filter((attempt) => Number(attempt.attempt_number || 1) === 1).length, 'bg-amber-600'],
               ['2nd attempt', collectionAttempts.filter((attempt) => Number(attempt.attempt_number) === 2).length, 'bg-orange-600'],
               ['3rd+ attempts', collectionAttempts.filter((attempt) => Number(attempt.attempt_number) >= 3).length, 'bg-red-700'],
-             ].map(([label, value, color]) => { const name = String(label).toLowerCase(); const paid = name.startsWith('paid'); const linked = !paid; const query = name.startsWith('1st attempt') ? '?attempt=1' : name.startsWith('2nd attempt') ? '?attempt=2' : name.startsWith('3rd+ attempts') ? '?attempt=3' : name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : ''; return <button type="button" key={String(label)} disabled={!linked} onClick={() => linked && window.location.assign(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>; })}</div>}
+             ].map(([label, value, color]) => { const name = String(label).toLowerCase(); const paid = name.startsWith('paid'); const linked = !paid; const query = name.startsWith('1st attempt') ? '?attempt=1' : name.startsWith('2nd attempt') ? '?attempt=2' : name.startsWith('3rd+ attempts') ? '?attempt=3' : name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : ''; return <button type="button" key={String(label)} disabled={!linked} onClick={() => linked && navigate(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>; })}</div>}
          </section>
 
         {!collector && <section className="grid gap-2 lg:grid-cols-2">
