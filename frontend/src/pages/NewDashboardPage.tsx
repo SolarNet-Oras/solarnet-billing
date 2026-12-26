@@ -260,17 +260,8 @@ const NewDashboardPageContent: React.FC = () => {
   const fetchMetrics = useCallback(async (manual = false): Promise<void> => {
     if (manual) setRefreshing(true);
     try {
-      if (collector) {
-        const response = await api.get<{ summary?: Record<string, number> }>('/collector/dashboard', { params: { per_page: 1 } });
-        const summary = response.data.summary ?? {};
-         const collected = Number(summary.total_collected ?? 0);
-         const collectible = Number(summary.total_collectibles ?? 0);
-         const overallRate = collected + collectible > 0 ? (collected / (collected + collectible)) * 100 : 0;
-         setMetrics((current) => ({ ...(current ?? {}), due_today: summary.due_today ?? 0, paid_invoices: summary.paid_count ?? 0, unpaid_invoices: summary.unpaid ?? 0, suspended_subscribers: summary.suspended ?? 0, expired_subscribers: summary.disconnected ?? 0, collectible, total_collected: collected, total_need_to_collect: summary.total_need_to_collect ?? 0, collection_rate: Number(overallRate.toFixed(1)), collection_target_percentage: Number(overallRate.toFixed(1)), billing_period: current?.billing_period ?? { month: '', label: 'current month', start: '', end: '', timezone: 'Asia/Manila' } } as DashboardMetrics));
-      } else {
-        const response = await api.get<{ data: DashboardMetrics }>('/dashboard/metrics');
-        setMetrics(response.data.data);
-      }
+      const response = await api.get<{ data: DashboardMetrics }>('/dashboard/metrics');
+      setMetrics(response.data.data);
     } catch (error) {
       logger.error('Failed to fetch dashboard metrics', error);
     } finally {
