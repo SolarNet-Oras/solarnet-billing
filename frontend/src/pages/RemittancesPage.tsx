@@ -24,6 +24,7 @@ export default function RemittancesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const needsReview = searchParams.get('needs_review') === '1';
   const dueTodayOnly = searchParams.get('due_today') === '1';
+  const dashboardFilter = searchParams.get('filter') || '';
   const { user } = useAuth();
   const collector = user?.role === 'collector' || user?.roles?.some((role) => typeof role === 'string' ? role === 'collector' : role.name === 'collector');
   const superAdmin = user?.role === 'super_admin' || user?.roles?.some((role) => typeof role === 'string' ? role === 'super_admin' : role.name === 'super_admin');
@@ -72,7 +73,14 @@ export default function RemittancesPage() {
       : await api.get('/remittances', { params: { month: month || undefined, date_order: dateOrder, needs_review: needsReview ? 1 : undefined } });
     if (collector) {
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
-      setInvoices((response.data?.invoices?.data || []).filter((invoice: Invoice) => !dueTodayOnly || String(invoice.due_date_local || invoice.due_date).slice(0, 10) === today).map((invoice: Invoice) => ({
+      setInvoices((response.data?.invoices?.data || []).filter((invoice: Invoice) => {
+        if (dueTodayOnly && String(invoice.due_date_local || invoice.due_date).slice(0, 10) !== today) return false;
+        const customerStatus = String(invoice.customer?.status || '').toLowerCase();
+        if (dashboardFilter === 'suspended' && customerStatus !== 'suspended') return false;
+        if (dashboardFilter === 'disconnected' && customerStatus !== 'expired') return false;
+        if (dashboardFilter === 'unpaid' && !(Number(invoice.balance) > 0 && ['sent', 'overdue', 'partial'].includes(String(invoice.status)))) return false;
+        return true;
+      }).map((invoice: Invoice) => ({
         ...invoice,
         due_date: invoice.due_date_local || invoice.due_date,
       })));
@@ -80,7 +88,7 @@ export default function RemittancesPage() {
       setUnremitted(Number(response.data?.unremitted_amount || 0));
     } else setRemittances(response.data?.data || []);
   };
-  useEffect(() => { void load(collectionSearch, collectionSort, remittanceMonth, remittanceDateOrder); }, [collector, collectionSort, remittanceMonth, remittanceDateOrder, needsReview, dueTodayOnly]);
+  useEffect(() => { void load(collectionSearch, collectionSort, remittanceMonth, remittanceDateOrder); }, [collector, collectionSort, remittanceMonth, remittanceDateOrder, needsReview, dueTodayOnly, dashboardFilter]);
   useEffect(() => { setReturnCounts({}); setExcessAction(''); setShowExcessDialog(false); }, [liquidationTarget?.id]);
   useLiveDataRefresh(
     () => load(collectionSearch, collectionSort, remittanceMonth, remittanceDateOrder),
