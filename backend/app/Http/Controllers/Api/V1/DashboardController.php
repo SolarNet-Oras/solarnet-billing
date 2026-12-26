@@ -94,7 +94,7 @@ class DashboardController extends Controller
     /**
      * Get dashboard metrics — all values come from real DB queries.
      */
-    public function metrics(): JsonResponse
+    public function metrics(Request $request): JsonResponse
     {
         $manilaNow   = Carbon::now('Asia/Manila');
         $today       = $manilaNow->copy()->startOfDay();
@@ -160,6 +160,10 @@ class DashboardController extends Controller
         $partialPaid = (float) ($invoiceTotals->partial_paid_total ?? 0);
         $collectible = (float) ($invoiceTotals->collectible_total ?? 0);
         $collectionRate  = $totalBilled > 0 ? round(($totalPaid / $totalBilled) * 100, 1) : 0.0;
+        $collectorContribution = $totalPaid > 0
+            ? round(((float) Payment::where('collector_id', optional($request->user())->id)
+                ->where('payment_date', '>=', $monthStart)->sum('amount') / $totalPaid) * 100, 1)
+            : 0.0;
 
         // ---- Tickets ----
         $ticketTotals = Ticket::query()->selectRaw(
@@ -227,6 +231,7 @@ class DashboardController extends Controller
                     ? round(($activeSubs / ($activeSubs + $suspended)) * 100, 1)
                     : 0,
                 'collection_rate'       => $collectionRate,
+                'collector_contribution_percentage' => $collectorContribution,
                 'billing_period'        => [
                     'month' => $monthStart->format('Y-m'),
                     'label' => $monthStart->format('F Y'),

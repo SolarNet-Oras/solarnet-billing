@@ -63,6 +63,7 @@ interface DashboardMetrics {
   total_collected?: number;
   total_need_to_collect?: number;
   collection_target_percentage?: number;
+  collector_contribution_percentage?: number;
   total_billed: number;
   total_paid: number;
   partial_paid: number;
@@ -475,7 +476,7 @@ const NewDashboardPageContent: React.FC = () => {
               ['Disconnected', metrics?.expired_subscribers ?? 0, 'bg-slate-600'],
               ['Total collectibles', peso(metrics?.collectible ?? 0), 'bg-violet-600'],
               ['Total collected', peso(metrics?.total_collected ?? 0), 'bg-cyan-600'],
-              ['Collection rate', `${metrics?.collection_target_percentage ?? 0}%`, 'bg-orange-600'],
+               ['Collection rate', `${metrics?.collection_rate ?? 0}%`, 'bg-orange-600'],
              ].map(([label, value, color]) => <button type="button" key={String(label)} onClick={() => window.location.assign('/remittances')} className={`rounded-xl p-3 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">Open collection desk</span></button>)}</div>}
          </section>
 
@@ -495,6 +496,7 @@ const NewDashboardPageContent: React.FC = () => {
             </div>
             <div className="mt-2">
               <div className="mb-1 flex items-center justify-between text-xs"><span className="text-muted-foreground">Overall collection rate</span><span className="font-bold tabular-nums">{collectionRate}%</span></div>
+              {collector && <p className="mt-2 text-[10px] text-muted-foreground">Individual collection rate contribution for the whole month: <strong className="text-foreground">{metrics?.collector_contribution_percentage ?? 0}%</strong></p>}
               <div className="h-2 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-emerald-500 transition-all duration-700" style={{ width: `${collectionRate}%` }} /></div>
             </div>
           </div>
