@@ -248,6 +248,7 @@ const NewDashboardPageContent: React.FC = () => {
   const [selectedLocation, setSelectedLocation] = useState<ClientLocation | null>(null);
   const [collectorSearch, setCollectorSearch] = useState('');
   const [collectorClients, setCollectorClients] = useState<CollectorClient[]>([]);
+  const [collectionAttempts, setCollectionAttempts] = useState<any[]>([]);
   const [planOptions, setPlanOptions] = useState<PlanOption[]>([]);
   const [selectedPlans, setSelectedPlans] = useState<Record<string, string>>({});
   const [collectorActionBusy, setCollectorActionBusy] = useState<string | null>(null);
@@ -374,6 +375,7 @@ const NewDashboardPageContent: React.FC = () => {
   });
 
   useEffect(() => { if (collector) void fetchCollectorClients(); }, [collector, fetchCollectorClients]);
+  useEffect(() => { if (collector) setCollectionAttempts(JSON.parse(localStorage.getItem('solarnet_collection_attempts') || '[]')); }, [collector]);
 
   const customers = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -499,7 +501,8 @@ const NewDashboardPageContent: React.FC = () => {
               ['Disconnected', metrics?.expired_subscribers ?? 0, 'bg-slate-600'],
               ['Total collectibles', peso(metrics?.collectible ?? 0), 'bg-violet-600'],
               ['Total collected', peso(metrics?.total_collected ?? 0), 'bg-cyan-600'],
-               ['Collection rate', `${metrics?.collection_rate ?? 0}%`, 'bg-orange-600'],
+              ['Collection rate', `${metrics?.collection_rate ?? 0}%`, 'bg-orange-600'],
+              ['Attempts', collectionAttempts.length, 'bg-amber-700'],
              ].map(([label, value, color]) => { const name = String(label).toLowerCase(); const linked = !name.startsWith('paid'); const query = name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : ''; return <button type="button" key={String(label)} disabled={!linked} onClick={() => linked && window.location.assign(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>; })}</div>}
          </section>
 
