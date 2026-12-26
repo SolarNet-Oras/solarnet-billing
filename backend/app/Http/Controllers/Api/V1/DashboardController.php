@@ -114,7 +114,9 @@ class DashboardController extends Controller
              SUM(CASE WHEN created_at BETWEEN ? AND ? THEN 1 ELSE 0 END) AS previous_month_count',
             ['active', 'suspended', 'expired', $monthStart, $prevMonthS, $prevMonthE]
         )->first();
-        $totalSubs = (int) ($subscriberTotals->total_count ?? 0);
+        // Disconnected customers remain in history, but are excluded from the
+        // operational client count shown on the dashboard.
+        $totalSubs = (int) (($subscriberTotals->active_count ?? 0) + ($subscriberTotals->suspended_count ?? 0));
         $activeSubs = (int) ($subscriberTotals->active_count ?? 0);
         $suspended = (int) ($subscriberTotals->suspended_count ?? 0);
         $expiredSubs = (int) ($subscriberTotals->expired_count ?? 0);
@@ -134,6 +136,7 @@ class DashboardController extends Controller
         // Billing cards describe this Manila calendar month only. Customer
         // population and service-status cards above remain all-time/current.
         $invoiceTotals = Invoice::query()
+            ->whereHas('customer', fn ($query) => $query->where('status', '!=', 'expired'))
             ->whereBetween('issue_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->selectRaw(
             'SUM(CASE WHEN status IN (?, ?) AND balance > 0 THEN 1 ELSE 0 END) AS pending_count,
