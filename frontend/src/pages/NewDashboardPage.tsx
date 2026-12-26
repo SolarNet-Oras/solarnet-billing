@@ -78,6 +78,29 @@ interface DashboardMetrics {
   client_monitor: ClientMonitor[];
 }
 
+interface CollectorCollectibleClient {
+  customer_id: string;
+  full_name: string | null;
+  account_number: string | null;
+  address: string | null;
+  customer_status: string | null;
+  invoice_number: string;
+  due_date: string | null;
+  balance: number;
+}
+
+interface CollectorCollectedClient {
+  customer_id: string;
+  full_name: string | null;
+  account_number: string | null;
+  address: string | null;
+  invoice_number: string | null;
+  payment_number: string;
+  payment_date: string | null;
+  payment_method: string;
+  amount: number;
+}
+
 interface ClientLocation {
   id: string;
   account_number: string;
@@ -266,6 +289,11 @@ const NewDashboardPageContent: React.FC = () => {
   const [collectionAttempts, setCollectionAttempts] = useState<any[]>([]);
   const [attemptPopupNumber, setAttemptPopupNumber] = useState<number | null>(null);
   const [showCollectionRatePopup, setShowCollectionRatePopup] = useState(false);
+  const [collectionFinancePopup, setCollectionFinancePopup] = useState<'collectibles' | 'collected' | null>(null);
+  const [collectorCollectibleClients, setCollectorCollectibleClients] = useState<CollectorCollectibleClient[]>([]);
+  const [collectorCollectedClients, setCollectorCollectedClients] = useState<CollectorCollectedClient[]>([]);
+  const [collectionFinanceLoading, setCollectionFinanceLoading] = useState(false);
+  const [collectionFinanceLoaded, setCollectionFinanceLoaded] = useState(false);
   const [planOptions, setPlanOptions] = useState<PlanOption[]>([]);
   const [selectedPlans, setSelectedPlans] = useState<Record<string, string>>({});
   const [collectorActionBusy, setCollectorActionBusy] = useState<string | null>(null);
@@ -315,6 +343,27 @@ const NewDashboardPageContent: React.FC = () => {
       setRefreshing(false);
     }
   }, [collector]);
+
+  const openCollectionFinancePopup = useCallback(async (kind: 'collectibles' | 'collected'): Promise<void> => {
+    if (!collector) return;
+    setCollectionFinancePopup(kind);
+    if (collectionFinanceLoaded) return;
+    setCollectionFinanceLoading(true);
+    try {
+      const response = await api.get<{
+        collectible_clients?: CollectorCollectibleClient[];
+        collected_clients?: CollectorCollectedClient[];
+      }>('/collector/dashboard', { params: { per_page: 200, include_lists: 1 } });
+      setCollectorCollectibleClients(response.data.collectible_clients ?? []);
+      setCollectorCollectedClients(response.data.collected_clients ?? []);
+      setCollectionFinanceLoaded(true);
+    } catch (error) {
+      logger.error('Failed to load collection client lists', error);
+      window.alert('Could not load the collection list. Please try again.');
+    } finally {
+      setCollectionFinanceLoading(false);
+    }
+  }, [collector, collectionFinanceLoaded]);
 
   const fetchClientMonitor = useCallback(async (): Promise<void> => {
     if (monitorRequestInFlight.current) return;
@@ -573,9 +622,10 @@ const NewDashboardPageContent: React.FC = () => {
                const name = String(label).toLowerCase();
                const paid = name.startsWith('paid');
                const collectionRate = name === 'collection rate';
-               const linked = !paid && !collectionRate;
+               const financePopup = name === 'total collectibles' ? 'collectibles' : name === 'total collected' ? 'collected' : null;
+               const linked = !paid && !collectionRate && !financePopup;
                const query = name.startsWith('1st attempt') ? '?attempt=1' : name.startsWith('2nd attempt') ? '?attempt=2' : name.startsWith('3rd+ attempts') ? '?attempt=3' : name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : '';
-               return <button type="button" key={String(label)} disabled={!linked && !collectionRate} onClick={() => collectionRate ? setShowCollectionRatePopup(true) : linked && navigate(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked || collectionRate ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{collectionRate ? 'View incentive tiers' : linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>;
+               return <button type="button" key={String(label)} disabled={!linked && !collectionRate && !financePopup} onClick={() => collectionRate ? setShowCollectionRatePopup(true) : financePopup ? void openCollectionFinancePopup(financePopup) : linked && navigate(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked || collectionRate || financePopup ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{collectionRate ? 'View incentive tiers' : financePopup ? 'View client list' : linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>;
              })}</div>}
          </section>
 
@@ -725,6 +775,25 @@ const NewDashboardPageContent: React.FC = () => {
               ))}
               {!collectionAttempts.some((attempt) => attemptPopupNumber === 3 ? Number(attempt.attempt_number) >= 3 : Number(attempt.attempt_number || 1) === attemptPopupNumber) && <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">No clients recorded for this attempt yet.</p>}
             </div>
+          </section>
+        </div>}
+        {collector && collectionFinancePopup && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <section className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-violet-200 bg-card p-5 shadow-2xl dark:border-violet-900/60">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-violet-600 dark:text-violet-400">Collection details</p>
+                <h2 className="mt-1 text-lg font-bold text-foreground">{collectionFinancePopup === 'collectibles' ? 'Clients with collectibles' : 'Clients collected this month'}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{collectionFinancePopup === 'collectibles' ? 'Unpaid invoices due today or earlier, with the balance still to collect.' : 'Payments recorded by you during the current billing month.'}</p>
+              </div>
+              <button type="button" onClick={() => setCollectionFinancePopup(null)} aria-label="Close collection details" className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-5 w-5" /></button>
+            </div>
+            {collectionFinanceLoading ? <div className="mt-5 rounded-xl bg-muted p-5 text-center text-sm text-muted-foreground">Loading client list…</div> : collectionFinancePopup === 'collectibles' ? <div className="mt-4 space-y-2">
+              {collectorCollectibleClients.map((client) => <div key={`${client.customer_id}-${client.invoice_number}`} className="rounded-xl border border-border/70 bg-muted/30 p-3"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-foreground">{client.full_name || 'Client record unavailable'}</p><p className="text-xs text-muted-foreground">{client.account_number || 'No account number'}{client.address ? ` · ${client.address}` : ''}</p></div><p className="text-right text-lg font-bold tabular-nums text-violet-700 dark:text-violet-300">{peso(client.balance)}</p></div><p className="mt-1 text-xs text-muted-foreground">{client.invoice_number} · Due {client.due_date || 'date unavailable'} · {client.customer_status === 'expired' ? 'Disconnected' : client.customer_status === 'suspended' ? 'Suspended' : 'Active'}</p></div>)}
+              {!collectorCollectibleClients.length && <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">No collectible client invoices were found.</p>}
+            </div> : <div className="mt-4 space-y-2">
+              {collectorCollectedClients.map((client) => <div key={client.payment_number} className="rounded-xl border border-border/70 bg-muted/30 p-3"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-semibold text-foreground">{client.full_name || 'Client record unavailable'}</p><p className="text-xs text-muted-foreground">{client.account_number || 'No account number'}{client.invoice_number ? ` · ${client.invoice_number}` : ''}</p></div><p className="text-right text-lg font-bold tabular-nums text-cyan-700 dark:text-cyan-300">{peso(client.amount)}</p></div><p className="mt-1 text-xs text-muted-foreground">{client.payment_number} · {client.payment_date || 'date unavailable'} · {String(client.payment_method || '').replace('_', ' ')}</p></div>)}
+              {!collectorCollectedClients.length && <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">No collected client payments were found for this month.</p>}
+            </div>}
           </section>
         </div>}
         {collector && showCollectionRatePopup && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">

@@ -98,7 +98,54 @@ class RemittanceController extends Controller
             'total_collected' => (float) (clone $summaryPayments)->sum('amount'),
         ];
         $summary['total_need_to_collect'] = $summary['total_collectibles'];
-        return response()->json(['invoices' => $invoices, 'summary' => $summary, 'unremitted_amount' => (float) $unremitted, 'unremitted_cash_amount' => (float) $unremittedCash])
+        $payload = [
+            'invoices' => $invoices,
+            'summary' => $summary,
+            'unremitted_amount' => (float) $unremitted,
+            'unremitted_cash_amount' => (float) $unremittedCash,
+        ];
+
+        // Dashboard financial cards request these details only when their
+        // popup is opened. Keeping them opt-in avoids adding a large client
+        // list to every collector dashboard refresh.
+        if ($request->boolean('include_lists')) {
+            $payload['collectible_clients'] = (clone $summaryInvoices)
+                ->with('customer:id,account_number,full_name,address,status')
+                ->where('balance', '>', 0)
+                ->orderBy('due_date')
+                ->orderBy('invoice_number')
+                ->get()
+                ->map(fn (Invoice $invoice) => [
+                    'customer_id' => $invoice->customer_id,
+                    'full_name' => $invoice->customer?->full_name,
+                    'account_number' => $invoice->customer?->account_number,
+                    'address' => $invoice->customer?->address,
+                    'customer_status' => $invoice->customer?->status,
+                    'invoice_number' => $invoice->invoice_number,
+                    'due_date' => $invoice->due_date?->format('Y-m-d'),
+                    'balance' => (float) $invoice->balance,
+                ])->values();
+
+            $payload['collected_clients'] = (clone $summaryPayments)
+                ->with(['customer:id,account_number,full_name,address', 'invoice:id,invoice_number'])
+                ->whereBetween('payment_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
+                ->orderByDesc('payment_date')
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(fn (Payment $payment) => [
+                    'customer_id' => $payment->customer_id,
+                    'full_name' => $payment->customer?->full_name,
+                    'account_number' => $payment->customer?->account_number,
+                    'address' => $payment->customer?->address,
+                    'invoice_number' => $payment->invoice?->invoice_number,
+                    'payment_number' => $payment->payment_number,
+                    'payment_date' => $payment->payment_date?->format('Y-m-d'),
+                    'payment_method' => $payment->payment_method,
+                    'amount' => (float) $payment->amount,
+                ])->values();
+        }
+
+        return response()->json($payload)
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
@@ -244,8 +291,6 @@ class RemittanceController extends Controller
             'amount' => 'required|numeric|min:0.01',
             'payment_method' => 'required|in:cash,bank_transfer,check',
             'reference' => 'nullable|string|max:255',
-            'check_bank' => 'required_if:payment_method,check|in:DBP,BDO,Landbank,BPI,Security Bank',
-            'check_name' => 'required_if:payment_method,check|string|max:255',
             'check_number' => 'required_if:payment_method,check|string|max:100',
             'transaction_id' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:1000',
@@ -254,6 +299,11 @@ class RemittanceController extends Controller
             'signature_signer_type' => 'required_if:payment_method,cash|in:client,family',
             'signature_signer_name' => 'nullable|string|max:120',
         ]);
+        // The collector UI calls this channel "check". Payments use the
+        // existing database-safe canonical value "cheque".
+        if ($data['payment_method'] === 'check') {
+            $data['payment_method'] = 'cheque';
+        }
         $invoice = Invoice::findOrFail($invoiceId);
         $this->assertCollectibleInvoiceAccess($request->user()->id, $invoice);
         $this->assertPlannerLocationCapturedOrDeferred($request, $invoice);
