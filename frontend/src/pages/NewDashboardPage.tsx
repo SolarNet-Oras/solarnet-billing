@@ -280,6 +280,18 @@ const NewDashboardPageContent: React.FC = () => {
       }
     } catch (error) {
       logger.error('Failed to fetch dashboard metrics', error);
+      if (collector) {
+        try {
+          const response = await api.get<{ summary?: Record<string, number> }>('/collector/dashboard', { params: { per_page: 1 } });
+          const summary = response.data.summary ?? {};
+          const collected = Number(summary.total_collected ?? 0);
+          const collectible = Number(summary.total_collectibles ?? 0);
+          const rate = collected + collectible > 0 ? Number(((collected / (collected + collectible)) * 100).toFixed(1)) : 0;
+          setMetrics((current) => ({ ...(current ?? {}), due_today: Number(summary.due_today ?? 0), paid_invoices: Number(summary.paid_count ?? 0), unpaid_invoices: Number(summary.unpaid ?? 0), suspended_subscribers: Number(summary.suspended ?? 0), expired_subscribers: Number(summary.disconnected ?? 0), collectible, total_collected: collected, collection_rate: rate, collection_target_percentage: rate, billing_period: current?.billing_period ?? { month: '', label: 'current month', start: '', end: '', timezone: 'Asia/Manila' } } as DashboardMetrics));
+        } catch (fallbackError) {
+          logger.error('Failed to fetch collector dashboard metrics', fallbackError);
+        }
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
