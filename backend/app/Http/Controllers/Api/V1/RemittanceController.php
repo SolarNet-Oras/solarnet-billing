@@ -136,6 +136,7 @@ class RemittanceController extends Controller
     public function collectorClients(Request $request): JsonResponse
     {
         $term = trim((string) $request->query('q', ''));
+        $missingMacOnly = filter_var($request->query('missing_mac', false), FILTER_VALIDATE_BOOLEAN);
         $customers = Customer::with('servicePlan:id,name,price,download_speed,upload_speed')
             ->whereHas('collectorAssignment', fn ($assignment) => $assignment
                 ->where('collector_id', $request->user()->id)->whereNull('unassigned_at'))
@@ -145,9 +146,10 @@ class RemittanceController extends Controller
                     ->orWhere('address', 'ilike', "%{$term}%")
                     ->orWhere('contact_number', 'ilike', "%{$term}%");
             }))
+            ->when($missingMacOnly, fn ($query) => $query->whereNull('mac_address'))
             ->orderBy('full_name')
-            ->limit(20)
-            ->get(['id', 'account_number', 'full_name', 'address', 'contact_number', 'status', 'service_plan_id', 'gps_coordinates']);
+            ->limit($missingMacOnly ? 200 : 20)
+            ->get(['id', 'account_number', 'full_name', 'address', 'contact_number', 'status', 'service_plan_id', 'gps_coordinates', 'mac_address']);
 
         return response()->json([
             'data' => $customers,

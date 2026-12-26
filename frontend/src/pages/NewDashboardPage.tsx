@@ -94,6 +94,7 @@ interface CollectorClient {
   address: string | null;
   contact_number: string | null;
   status: string;
+  mac_address?: string | null;
   gps_coordinates: { latitude: number; longitude: number } | null;
   service_plan: { id: string; name: string; price: number; download_speed: number; upload_speed: number } | null;
 }
@@ -248,6 +249,8 @@ const NewDashboardPageContent: React.FC = () => {
   const [selectedLocation, setSelectedLocation] = useState<ClientLocation | null>(null);
   const [collectorSearch, setCollectorSearch] = useState('');
   const [collectorClients, setCollectorClients] = useState<CollectorClient[]>([]);
+  const [missingMacClients, setMissingMacClients] = useState<CollectorClient[]>([]);
+  const [macInputs, setMacInputs] = useState<Record<string, string>>({});
   const [collectionAttempts, setCollectionAttempts] = useState<any[]>([]);
   const [planOptions, setPlanOptions] = useState<PlanOption[]>([]);
   const [selectedPlans, setSelectedPlans] = useState<Record<string, string>>({});
@@ -354,6 +357,16 @@ const NewDashboardPageContent: React.FC = () => {
     }
   }, []);
 
+  const fetchMissingMacClients = useCallback(async (): Promise<void> => {
+    if (!collector) return;
+    try {
+      const response = await api.get<{ data: CollectorClient[] }>('/collector/clients', { params: { missing_mac: 1, per_page: 200 } });
+      setMissingMacClients(response.data.data ?? []);
+    } catch (error) {
+      logger.error('Failed to load clients missing MAC addresses', error);
+    }
+  }, [collector]);
+
   useEffect(() => {
     fetchMetrics();
   }, [collector, fetchMetrics]);
@@ -375,6 +388,7 @@ const NewDashboardPageContent: React.FC = () => {
   });
 
   useEffect(() => { if (collector) void fetchCollectorClients(); }, [collector, fetchCollectorClients]);
+  useEffect(() => { if (collector) void fetchMissingMacClients(); }, [collector, fetchMissingMacClients]);
   useEffect(() => { if (collector) setCollectionAttempts(JSON.parse(localStorage.getItem('solarnet_collection_attempts') || '[]')); }, [collector]);
 
   const customers = useMemo(() => {
@@ -444,6 +458,19 @@ const NewDashboardPageContent: React.FC = () => {
     try { await api.post(`/collector/clients/${client.id}/plan-change-request`, { service_plan_id: servicePlanId }); window.alert('Plan change request sent for administrator approval.'); }
     catch (error: any) { window.alert(error.response?.data?.message || 'Could not submit the plan change request.'); }
     finally { setCollectorActionBusy(null); }
+  };
+  const submitMacEvidence = async (client: CollectorClient) => {
+    const mac = (macInputs[client.id] || '').trim();
+    if (!/^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/.test(mac)) return window.alert('Enter a complete MAC address, for example AA:BB:CC:DD:EE:FF.');
+    setCollectorActionBusy(`mac-${client.id}`);
+    try {
+      await api.post(`/collector/clients/${client.id}/mac-evidence`, { mac_address: mac });
+      window.alert(`MAC submitted for ${client.full_name}. An administrator must verify it before the customer record changes.`);
+      setMacInputs((current) => ({ ...current, [client.id]: '' }));
+      await fetchMissingMacClients();
+    } catch (error: any) {
+      window.alert(error.response?.data?.message || 'Could not submit the MAC for approval.');
+    } finally { setCollectorActionBusy(null); }
   };
   const createEarlyInvoice = async (client: CollectorClient) => {
     if (!window.confirm(`Create an early payment invoice for ${client.full_name}?`)) return;
@@ -545,6 +572,10 @@ const NewDashboardPageContent: React.FC = () => {
           </div>
         </section>}
 
+        {collector && missingMacClients.length > 0 && <section className="order-last rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-sm dark:border-amber-900/60 dark:bg-amber-950/20">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">Missing MAC addresses</p><h2 className="mt-1 text-base font-semibold text-amber-950 dark:text-amber-100">Submit client MAC evidence for administrator approval</h2><p className="mt-1 text-xs text-amber-800 dark:text-amber-200">Enter the MAC from the client ONU/router label. The customer record is not changed until an administrator verifies the exact unregistered lease.</p></div><span className="rounded-full bg-amber-200 px-2.5 py-1 text-xs font-bold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">{missingMacClients.length} awaiting MAC</span></div>
+          <div className="mt-3 grid gap-2 md:grid-cols-2">{missingMacClients.map((client) => <div key={client.id} className="rounded-xl border border-amber-200 bg-background p-3 dark:border-amber-900/60"><div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-foreground">{client.full_name}</p><p className="text-xs text-muted-foreground">{client.account_number} · {client.address || 'No address'}</p></div><span className="text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300">Missing MAC</span></div><div className="mt-2 flex gap-2"><input value={macInputs[client.id] || ''} onChange={(event) => setMacInputs((current) => ({ ...current, [client.id]: event.target.value }))} placeholder="AA:BB:CC:DD:EE:FF" className="min-w-0 flex-1 rounded-lg border border-input bg-background px-3 py-2 text-xs" /><button type="button" disabled={collectorActionBusy === `mac-${client.id}`} onClick={() => void submitMacEvidence(client)} className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60">{collectorActionBusy === `mac-${client.id}` ? 'Sending…' : 'Submit'}</button></div></div>)}</div>
+        </section>}
         {collector && <section className="order-last overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
           <div className="flex flex-col gap-3 border-b border-border/70 p-4 md:flex-row md:items-center md:justify-between">
             <div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">Collection workspace</p><h2 className="mt-1 text-lg font-semibold text-foreground">Search client & status</h2><p className="mt-1 text-sm text-muted-foreground">View accounts or submit a new installation application. Customer activation remains administrator-only.</p></div>
