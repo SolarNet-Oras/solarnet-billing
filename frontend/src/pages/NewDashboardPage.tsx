@@ -107,6 +107,16 @@ const emptyCollectorApplication = { full_name: '', email: '', contact_number: ''
 const peso = (value: number): string =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 }).format(value);
 
+const COLLECTION_INCENTIVE_TIERS = [
+  { threshold: 70, amount: 1000 },
+  { threshold: 80, amount: 2000 },
+  { threshold: 90, amount: 3000 },
+  { threshold: 100, amount: 5000 },
+] as const;
+
+const collectionIncentiveForRate = (rate: number): number =>
+  [...COLLECTION_INCENTIVE_TIERS].reverse().find((tier) => rate >= tier.threshold)?.amount ?? 0;
+
 const titleCase = (value: string): string => value.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 const statusTheme = (status: string): { label: string; className: string; Icon: LucideIcon } => {
@@ -255,6 +265,7 @@ const NewDashboardPageContent: React.FC = () => {
   const [macInputs, setMacInputs] = useState<Record<string, string>>({});
   const [collectionAttempts, setCollectionAttempts] = useState<any[]>([]);
   const [attemptPopupNumber, setAttemptPopupNumber] = useState<number | null>(null);
+  const [showCollectionRatePopup, setShowCollectionRatePopup] = useState(false);
   const [planOptions, setPlanOptions] = useState<PlanOption[]>([]);
   const [selectedPlans, setSelectedPlans] = useState<Record<string, string>>({});
   const [collectorActionBusy, setCollectorActionBusy] = useState<string | null>(null);
@@ -399,6 +410,12 @@ const NewDashboardPageContent: React.FC = () => {
       const target = event.target as HTMLElement | null;
       const button = target?.closest('button');
       const text = button?.textContent?.trim().toLowerCase() || '';
+      if (button && text.startsWith('collection rate')) {
+        event.preventDefault();
+        event.stopPropagation();
+        setShowCollectionRatePopup(true);
+        return;
+      }
       const attemptNumber = text.startsWith('1st attempt') ? 1 : text.startsWith('2nd attempt') ? 2 : text.startsWith('3rd+ attempts') ? 3 : null;
       if (!button || !attemptNumber) return;
       event.preventDefault();
@@ -436,6 +453,8 @@ const NewDashboardPageContent: React.FC = () => {
   }, [clientMonitor]);
 
   const collectionRate = Math.min(100, Math.max(0, metrics?.collection_rate ?? 0));
+  const collectionIncentive = collectionIncentiveForRate(collectionRate);
+  const nextCollectionIncentiveTier = COLLECTION_INCENTIVE_TIERS.find((tier) => collectionRate < tier.threshold);
   const locationMatches = useMemo(() => {
     const term = locationQuery.trim().toLowerCase();
     return term ? locations.filter((location) => [location.full_name, location.account_number, location.address].filter(Boolean).some((value) => String(value).toLowerCase().includes(term))) : locations;
@@ -550,7 +569,14 @@ const NewDashboardPageContent: React.FC = () => {
               ['1st attempt', collectionAttempts.filter((attempt) => Number(attempt.attempt_number || 1) === 1).length, 'bg-amber-600'],
               ['2nd attempt', collectionAttempts.filter((attempt) => Number(attempt.attempt_number) === 2).length, 'bg-orange-600'],
               ['3rd+ attempts', collectionAttempts.filter((attempt) => Number(attempt.attempt_number) >= 3).length, 'bg-red-700'],
-             ].map(([label, value, color]) => { const name = String(label).toLowerCase(); const paid = name.startsWith('paid'); const linked = !paid; const query = name.startsWith('1st attempt') ? '?attempt=1' : name.startsWith('2nd attempt') ? '?attempt=2' : name.startsWith('3rd+ attempts') ? '?attempt=3' : name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : ''; return <button type="button" key={String(label)} disabled={!linked} onClick={() => linked && navigate(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>; })}</div>}
+             ].map(([label, value, color]) => {
+               const name = String(label).toLowerCase();
+               const paid = name.startsWith('paid');
+               const collectionRate = name === 'collection rate';
+               const linked = !paid && !collectionRate;
+               const query = name.startsWith('1st attempt') ? '?attempt=1' : name.startsWith('2nd attempt') ? '?attempt=2' : name.startsWith('3rd+ attempts') ? '?attempt=3' : name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : '';
+               return <button type="button" key={String(label)} disabled={!linked && !collectionRate} onClick={() => collectionRate ? setShowCollectionRatePopup(true) : linked && navigate(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked || collectionRate ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{collectionRate ? 'View incentive tiers' : linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>;
+             })}</div>}
          </section>
 
         {!collector && <section className="grid gap-2 lg:grid-cols-2">
@@ -699,6 +725,31 @@ const NewDashboardPageContent: React.FC = () => {
               ))}
               {!collectionAttempts.some((attempt) => attemptPopupNumber === 3 ? Number(attempt.attempt_number) >= 3 : Number(attempt.attempt_number || 1) === attemptPopupNumber) && <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">No clients recorded for this attempt yet.</p>}
             </div>
+          </section>
+        </div>}
+        {collector && showCollectionRatePopup && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <section className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-orange-200 bg-card p-5 shadow-2xl dark:border-orange-900/60">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-orange-600 dark:text-orange-400">Monthly collection incentive</p>
+                <h2 className="mt-1 text-lg font-bold text-foreground">Collection rate</h2>
+                <p className="mt-1 text-sm text-muted-foreground">The current monthly rate maps to the incentive schedule below for salary review.</p>
+              </div>
+              <button type="button" onClick={() => setShowCollectionRatePopup(false)} aria-label="Close collection incentive" className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="mt-4 rounded-xl bg-orange-500/10 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300">Current monthly rate</p>
+              <div className="mt-1 flex items-end justify-between gap-3"><strong className="text-3xl font-bold tabular-nums text-foreground">{collectionRate.toFixed(1)}%</strong><span className="text-right text-sm font-semibold text-orange-700 dark:text-orange-300">{collectionIncentive ? `${peso(collectionIncentive)} eligible` : 'No incentive yet'}</span></div>
+              {nextCollectionIncentiveTier && <p className="mt-2 text-xs text-muted-foreground">Next tier: {nextCollectionIncentiveTier.threshold}% earns {peso(nextCollectionIncentiveTier.amount)}.</p>}
+              {!nextCollectionIncentiveTier && <p className="mt-2 text-xs text-muted-foreground">Maximum incentive tier reached for this month.</p>}
+            </div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              {COLLECTION_INCENTIVE_TIERS.map((tier) => {
+                const reached = collectionRate >= tier.threshold;
+                return <div key={tier.threshold} className={`rounded-xl border p-3 ${reached ? 'border-emerald-300 bg-emerald-500/10 dark:border-emerald-800' : 'border-border/70 bg-muted/30'}`}><div className="flex items-center justify-between gap-3"><span className="font-semibold text-foreground">{tier.threshold}% collection rate</span><span className={`text-xs font-bold ${reached ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground'}`}>{reached ? 'Reached' : 'Pending'}</span></div><p className="mt-1 text-lg font-bold tabular-nums text-foreground">{peso(tier.amount)} <span className="text-xs font-normal text-muted-foreground">salary incentive</span></p></div>;
+              })}
+            </div>
+            <p className="mt-4 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">This popup is read-only. It shows the tier selected from the current month’s collection figures; posting the incentive to payroll requires payroll preparation and release.</p>
           </section>
         </div>}
         {locationCaptureTarget && <div className="fixed inset-0 z-50 flex items-end bg-slate-950/55 p-4 backdrop-blur-sm sm:items-center sm:justify-center">
