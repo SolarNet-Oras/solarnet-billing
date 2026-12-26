@@ -223,6 +223,9 @@ class DashboardController extends Controller
                 'collectible'           => round($collectible, 2),
                 'total_collected'       => round($totalPaid, 2),
                 'total_need_to_collect' => round($collectible, 2),
+                'collection_target_percentage' => ($activeSubs + $suspended) > 0
+                    ? round(($activeSubs / ($activeSubs + $suspended)) * 100, 1)
+                    : 0,
                 'collection_rate'       => $collectionRate,
                 'billing_period'        => [
                     'month' => $monthStart->format('Y-m'),
