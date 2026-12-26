@@ -88,6 +88,7 @@ class RemittanceController extends Controller
             'paid' => (clone $summaryPayments)->where('payment_date', '>=', $today)->sum('amount'),
             'paid_count' => (clone $summaryPayments)->where('payment_date', '>=', $today)->count(),
             'unpaid' => (clone $summaryInvoices)->whereIn('status', ['sent', 'overdue'])->where('balance', '>', 0)->count(),
+            'overdue' => (clone $summaryInvoices)->where('status', 'overdue')->where('balance', '>', 0)->count(),
             'partial' => (clone $summaryInvoices)->where('status', 'partial')->count(),
             'suspended' => Customer::where('status', 'suspended')->count(),
             'disconnected' => Customer::where('status', 'expired')->count(),
