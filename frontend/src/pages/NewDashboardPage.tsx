@@ -252,6 +252,7 @@ const NewDashboardPageContent: React.FC = () => {
   const [missingMacClients, setMissingMacClients] = useState<CollectorClient[]>([]);
   const [macInputs, setMacInputs] = useState<Record<string, string>>({});
   const [collectionAttempts, setCollectionAttempts] = useState<any[]>([]);
+  const [attemptPopupNumber, setAttemptPopupNumber] = useState<number | null>(null);
   const [planOptions, setPlanOptions] = useState<PlanOption[]>([]);
   const [selectedPlans, setSelectedPlans] = useState<Record<string, string>>({});
   const [collectorActionBusy, setCollectorActionBusy] = useState<string | null>(null);
@@ -390,6 +391,21 @@ const NewDashboardPageContent: React.FC = () => {
   useEffect(() => { if (collector) void fetchCollectorClients(); }, [collector, fetchCollectorClients]);
   useEffect(() => { if (collector) void fetchMissingMacClients(); }, [collector, fetchMissingMacClients]);
   useEffect(() => { if (collector) setCollectionAttempts(JSON.parse(localStorage.getItem('solarnet_collection_attempts') || '[]')); }, [collector]);
+  useEffect(() => {
+    if (!collector) return undefined;
+    const handleAttemptCardClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const button = target?.closest('button');
+      const text = button?.textContent?.trim().toLowerCase() || '';
+      const attemptNumber = text.startsWith('1st attempt') ? 1 : text.startsWith('2nd attempt') ? 2 : text.startsWith('3rd+ attempts') ? 3 : null;
+      if (!button || !attemptNumber) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setAttemptPopupNumber(attemptNumber);
+    };
+    document.addEventListener('click', handleAttemptCardClick, true);
+    return () => document.removeEventListener('click', handleAttemptCardClick, true);
+  }, [collector]);
 
   const customers = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -660,6 +676,29 @@ const NewDashboardPageContent: React.FC = () => {
           {selectedLocation && <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 p-3 text-sm"><span className="text-muted-foreground">Selected: <b className="text-foreground">{selectedLocation.full_name}</b> · {selectedLocation.latitude.toFixed(6)}, {selectedLocation.longitude.toFixed(6)}</span><button type="button" onClick={() => openNavigation(selectedLocation)} className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground"><Navigation className="h-3.5 w-3.5" />Open Google Maps</button></div>}
         </section>}
 
+        {collector && attemptPopupNumber && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <section className="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-amber-200 bg-card p-5 shadow-2xl dark:border-amber-900/60">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-amber-600 dark:text-amber-400">Collection follow-up</p>
+                <h2 className="mt-1 text-lg font-bold text-foreground">{attemptPopupNumber === 1 ? '1st attempt' : attemptPopupNumber === 2 ? '2nd attempt' : '3rd+ attempts'}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Clients recorded during this collection attempt.</p>
+              </div>
+              <button type="button" onClick={() => setAttemptPopupNumber(null)} aria-label="Close attempt list" className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-5 w-5" /></button>
+            </div>
+            <div className="mt-4 space-y-2">
+              {collectionAttempts.filter((attempt) => attemptPopupNumber === 3 ? Number(attempt.attempt_number) >= 3 : Number(attempt.attempt_number || 1) === attemptPopupNumber).map((attempt) => (
+                <div key={attempt.id} className="rounded-xl border border-border/70 bg-muted/30 p-3">
+                  <p className="font-semibold text-foreground">{attempt.customer?.full_name || attempt.customer_name || 'Client'}</p>
+                  <p className="text-xs text-muted-foreground">{attempt.customer?.account_number || attempt.account_number || ''}{attempt.invoice_number ? ` · ${attempt.invoice_number}` : ''}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{attempt.reason === 'not_around' ? 'Client not around' : attempt.reason === 'no_money' ? 'No money available' : attempt.reason === 'refuse_to_pay' ? 'Refused to pay' : titleCase(String(attempt.reason || 'Collection attempt'))}</p>
+                  {attempt.next_visit && <p className="mt-1 text-xs text-muted-foreground">Next visit: {attempt.next_visit}</p>}
+                </div>
+              ))}
+              {!collectionAttempts.some((attempt) => attemptPopupNumber === 3 ? Number(attempt.attempt_number) >= 3 : Number(attempt.attempt_number || 1) === attemptPopupNumber) && <p className="rounded-xl bg-muted p-4 text-sm text-muted-foreground">No clients recorded for this attempt yet.</p>}
+            </div>
+          </section>
+        </div>}
         {locationCaptureTarget && <div className="fixed inset-0 z-50 flex items-end bg-slate-950/55 p-4 backdrop-blur-sm sm:items-center sm:justify-center">
           <section className="w-full max-w-md overflow-hidden rounded-3xl border border-white/15 bg-card shadow-2xl">
             <div className="relative overflow-hidden bg-gradient-to-br from-primary via-cyan-600 to-blue-700 p-6 text-primary-foreground">
