@@ -271,7 +271,7 @@ const NewDashboardPageContent: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [collector]);
 
   const fetchClientMonitor = useCallback(async (): Promise<void> => {
     if (monitorRequestInFlight.current) return;
@@ -305,7 +305,7 @@ const NewDashboardPageContent: React.FC = () => {
     } finally {
       monitorRequestInFlight.current = false;
     }
-  }, []);
+  }, [collector]);
 
   const fetchLocations = useCallback(async (): Promise<void> => {
     try {
