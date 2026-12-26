@@ -25,6 +25,7 @@ export default function RemittancesPage() {
   const needsReview = searchParams.get('needs_review') === '1';
   const dueTodayOnly = searchParams.get('due_today') === '1';
   const dashboardFilter = searchParams.get('filter') || '';
+  const attemptFilter = searchParams.get('attempt') || '';
   const { user } = useAuth();
   const collector = user?.role === 'collector' || user?.roles?.some((role) => typeof role === 'string' ? role === 'collector' : role.name === 'collector');
   const superAdmin = user?.role === 'super_admin' || user?.roles?.some((role) => typeof role === 'string' ? role === 'super_admin' : role.name === 'super_admin');
@@ -69,6 +70,7 @@ export default function RemittancesPage() {
   const [attemptTarget, setAttemptTarget] = useState<Invoice | null>(null);
   const [attemptReason, setAttemptReason] = useState('not_around');
   const [attemptVisitDate, setAttemptVisitDate] = useState('');
+  const [attemptList, setAttemptList] = useState<any[]>([]);
 
   const load = async (search = collectionSearch, sort = collectionSort, month = remittanceMonth, dateOrder = remittanceDateOrder) => {
     const response = collector
@@ -94,6 +96,7 @@ export default function RemittancesPage() {
   };
   useEffect(() => { void load(collectionSearch, collectionSort, remittanceMonth, remittanceDateOrder); }, [collector, collectionSort, remittanceMonth, remittanceDateOrder, needsReview, dueTodayOnly, dashboardFilter]);
   useEffect(() => { setReturnCounts({}); setExcessAction(''); setShowExcessDialog(false); }, [liquidationTarget?.id]);
+  useEffect(() => { if (attemptFilter) { const all = JSON.parse(localStorage.getItem('solarnet_collection_attempts') || '[]'); setAttemptList(all.filter((attempt: any) => attemptFilter === '3' ? Number(attempt.attempt_number) >= 3 : Number(attempt.attempt_number) === Number(attemptFilter))); } }, [attemptFilter]);
   useLiveDataRefresh(
     () => load(collectionSearch, collectionSort, remittanceMonth, remittanceDateOrder),
     { enabled: !busy && !paymentInvoice && !liquidationTarget && !verifyTarget },
@@ -303,7 +306,8 @@ export default function RemittancesPage() {
   };
 
   return <DashboardLayout><main className="space-y-6 p-4 md:p-6">
-    {collector && invoices.length > 0 && <button type="button" title="Record collection attempt" onClick={() => { setAttemptTarget(invoices[0]); setAttemptReason('not_around'); }} className="fixed bottom-5 right-5 z-40 rounded-full border border-amber-400 bg-amber-500 p-3 text-white shadow-lg hover:bg-amber-600" aria-label="Record collection attempt">⚑</button>}
+    {attemptFilter && <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950"><h2 className="font-bold">Collection attempts</h2><div className="mt-3 grid gap-2 md:grid-cols-2">{attemptList.map((attempt) => <div key={attempt.id} className="rounded-xl border border-amber-200 bg-white p-3"><p className="font-semibold">{attempt.customer?.full_name || 'Client'}</p><p className="text-xs">{attempt.customer?.account_number || ''} · {attempt.invoice_number}</p><p className="mt-1 text-sm">{attempt.reason === 'not_around' ? 'Client not around' : attempt.reason === 'no_money' ? 'No money available' : 'Refused to pay'}</p>{attempt.next_visit && <p className="text-xs">Next visit: {attempt.next_visit}</p>}</div>)}{!attemptList.length && <p className="text-sm">No saved attempts in this category.</p>}</div></section>}
+    {collector && invoices.length > 0 && <button type="button" title="Record collection attempt" onClick={() => { setAttemptTarget(invoices[0]); setAttemptReason('not_around'); }} className="fixed bottom-5 right-5 z-40 rounded-lg border border-amber-400 bg-amber-500 px-3 py-2 text-sm font-semibold text-white shadow-lg hover:bg-amber-600" aria-label="Record collection attempt">⚑ Attempt</button>}
     {detailsTarget && <RemittanceDetailsModal remittance={detailsTarget} onClose={() => setDetailsTarget(null)} />}
     <header><h1 className="flex items-center gap-2 text-2xl font-bold"><Banknote className="text-primary" />{collector ? 'Collection Desk' : 'Remittances'}</h1><p className="mt-1 text-sm text-muted-foreground">{collector ? 'Cash collections are liquidated by the cashier. GCash is confirmed directly by PayMongo.' : 'Count physical cash, then validate the submitted remittance.'}</p></header>
     {!collector && needsReview && <div className="flex flex-col justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100 sm:flex-row sm:items-center"><div><p className="font-semibold">Showing remittances that need review</p><p className="mt-1 text-xs">Only submitted remittances awaiting liquidation or validation, and discrepancy records, are displayed.</p></div><button type="button" onClick={() => { setSearchParams({}); setRemittanceMonth(''); }} className="shrink-0 rounded-lg border border-amber-400 px-3 py-2 text-xs font-semibold">Show all remittances</button></div>}
