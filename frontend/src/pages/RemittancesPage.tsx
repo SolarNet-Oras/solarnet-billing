@@ -66,6 +66,9 @@ export default function RemittancesPage() {
   const [familySigner, setFamilySigner] = useState(false);
   const [familySignerName, setFamilySignerName] = useState('');
   const [cashStep, setCashStep] = useState<'details' | 'signature'>('details');
+  const [attemptTarget, setAttemptTarget] = useState<Invoice | null>(null);
+  const [attemptReason, setAttemptReason] = useState('not_around');
+  const [attemptVisitDate, setAttemptVisitDate] = useState('');
 
   const load = async (search = collectionSearch, sort = collectionSort, month = remittanceMonth, dateOrder = remittanceDateOrder) => {
     const response = collector
@@ -79,6 +82,7 @@ export default function RemittancesPage() {
         if (dashboardFilter === 'suspended' && customerStatus !== 'suspended') return false;
         if (dashboardFilter === 'disconnected' && customerStatus !== 'expired') return false;
         if (dashboardFilter === 'unpaid' && !(Number(invoice.balance) > 0 && ['sent', 'overdue', 'partial'].includes(String(invoice.status)))) return false;
+        if (dashboardFilter === 'overdue' && !(Number(invoice.balance) > 0 && String(invoice.status) === 'overdue' && customerStatus === 'active')) return false;
         return true;
       }).map((invoice: Invoice) => ({
         ...invoice,
@@ -113,6 +117,7 @@ export default function RemittancesPage() {
 
   const closePayment = () => { setPaymentInvoice(null); setPaymentContext('standard'); setCheckout(null); setQrPayment(null); setQrCode(''); setSignaturePresent(false); setFamilySigner(false); setFamilySignerName(''); setCashStep('details'); };
   const openPayment = (invoice: Invoice, context: 'standard' | 'smart_planner' = 'standard') => { setPaymentInvoice(invoice); setPaymentContext(context); setPaymentAmount(String(invoice.customer_outstanding || invoice.balance)); setPaymentMethod('cash'); setReference(''); setCheckout(null); setQrPayment(null); setQrCode(''); setSignaturePresent(false); setFamilySigner(false); setFamilySignerName(''); setCashStep('details'); };
+  const saveAttempt = () => { if (!attemptTarget) return; const key = 'solarnet_collection_attempts'; const current = JSON.parse(localStorage.getItem(key) || '[]'); current.unshift({ id: crypto.randomUUID(), customer: attemptTarget.customer, invoice_number: attemptTarget.invoice_number, reason: attemptReason, next_visit: attemptVisitDate, created_at: new Date().toISOString() }); localStorage.setItem(key, JSON.stringify(current)); setAttemptTarget(null); setAttemptVisitDate(''); };
   const signaturePoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = signatureCanvas.current;
     if (!canvas) return null;

@@ -490,16 +490,17 @@ const NewDashboardPageContent: React.FC = () => {
             <MetricTile label="Disconnected" value={metrics?.expired_subscribers ?? 0} Icon={CircleOff} tone="bg-slate-600" />
             <MetricTile label={`Collectible · ${metrics?.billing_period?.label ?? 'This month'}`} value={peso(metrics?.collectible ?? 0)} Icon={Banknote} tone="bg-violet-600" />
            </div>}
-             {collector && <div className="col-span-full grid grid-cols-2 gap-3 border-t border-border/60 pt-4 md:grid-cols-4 xl:grid-cols-8">{[
+             {collector && <div className="col-span-full grid grid-cols-2 gap-3 border-t border-border/60 pt-4 md:grid-cols-4 xl:grid-cols-9">{[
               ['Due today', metrics?.due_today ?? 0, 'bg-blue-600'],
                [`Paid · ${metrics?.billing_period?.label ?? 'This month'}`, metrics?.paid_invoices ?? 0, 'bg-emerald-600'],
               ['Unpaid', metrics?.unpaid_invoices ?? 0, 'bg-rose-600'],
+              ['Overdue', metrics?.overdue_invoices ?? 0, 'bg-red-700'],
               ['Suspended', metrics?.suspended_subscribers ?? 0, 'bg-amber-500'],
               ['Disconnected', metrics?.expired_subscribers ?? 0, 'bg-slate-600'],
               ['Total collectibles', peso(metrics?.collectible ?? 0), 'bg-violet-600'],
               ['Total collected', peso(metrics?.total_collected ?? 0), 'bg-cyan-600'],
                ['Collection rate', `${metrics?.collection_rate ?? 0}%`, 'bg-orange-600'],
-             ].map(([label, value, color]) => { const name = String(label).toLowerCase(); const linked = !name.startsWith('paid'); const query = name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : ''; return <button type="button" key={String(label)} disabled={!linked} onClick={() => linked && window.location.assign(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>; })}</div>}
+             ].map(([label, value, color]) => { const name = String(label).toLowerCase(); const linked = !name.startsWith('paid'); const query = name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : ''; return <button type="button" key={String(label)} disabled={!linked} onClick={() => linked && window.location.assign(`/remittances${query}`)} className={`rounded-xl p-3 text-left text-white shadow-sm transition ${linked ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">{linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>; })}</div>}
          </section>
 
         {!collector && <section className="grid gap-2 lg:grid-cols-2">
