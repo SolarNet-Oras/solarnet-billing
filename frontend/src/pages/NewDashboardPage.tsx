@@ -232,7 +232,9 @@ const MetricTile = ({ label, value, Icon, tone }: { label: string; value: string
 
 const NewDashboardPageContent: React.FC = () => {
   const { user } = useAuth();
-  const collector = user?.role === 'collector' || user?.roles?.some((role) => typeof role === 'string' ? role === 'collector' : role.name === 'collector');
+  const collector = [user?.role, ...(user?.roles || []).map((role) => typeof role === 'string' ? role : role.name)]
+    .filter(Boolean)
+    .some((role) => String(role).trim().toLowerCase() === 'collector');
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

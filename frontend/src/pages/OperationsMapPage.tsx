@@ -560,13 +560,10 @@ function TrackingCompliance({ data, enabled, onToggle }: { data: MapData | null;
 }
 
 function TrackingDiagnosticsSwitch({ enabled, onToggle }: { enabled: boolean; onToggle: (enabled: boolean) => void }): React.JSX.Element {
-  return <label className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-    <span>Diagnostics</span>
-    <button type="button" role="switch" aria-checked={enabled} aria-label="Toggle field tracking diagnostics" onClick={() => onToggle(!enabled)} className={`relative h-6 w-11 rounded-full border transition-colors ${enabled ? 'border-primary bg-primary' : 'border-border bg-muted'}`}>
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
-    </button>
-    <span className={enabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}>{enabled ? 'On' : 'Off'}</span>
-  </label>;
+  return <button type="button" role="switch" aria-checked={enabled} aria-label="Toggle field tracking diagnostics" onClick={() => onToggle(!enabled)} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${enabled ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-border bg-muted text-muted-foreground'}`}>
+    <span className={`h-2.5 w-2.5 rounded-full ${enabled ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+    {enabled ? 'Disable tracking diagnostics' : 'Enable tracking diagnostics'}
+  </button>;
 }
 
 function SummaryCard({ icon, label, value, detail }: { icon: React.ReactNode; label: string; value: number; detail: string }): React.JSX.Element { return <article className="rounded-xl border border-border bg-card p-3.5"><div className="flex items-center gap-2 text-muted-foreground">{icon}<p className="text-xs font-semibold uppercase tracking-wide">{label}</p></div><p className="mt-2 text-2xl font-bold text-foreground">{value.toLocaleString('en-PH')}</p><p className="mt-1 text-xs text-muted-foreground">{detail}</p></article>; }
