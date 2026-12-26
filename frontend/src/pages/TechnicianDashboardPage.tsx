@@ -269,7 +269,7 @@ export default function TechnicianDashboardPage() {
         ? 'Registration saved. Waiting for the exact MAC to appear in a current bound DHCP lease; it will bind automatically after the next sync.'
         : response.data?.binding_lookup === 'ip'
         ? `Client registered using the current DHCP IP ${registrationForm.ip_address}; SolarNet bound the exact MikroTik MAC from that one live lease.`
-        : 'Client registered and matched to the current MikroTik DHCP lease.');
+        : 'Client information submitted for administrator approval and matched to the current MikroTik DHCP lease.');
     } catch (requestError: any) {
       const body = requestError.response?.data;
       if (requestError.response?.status === 409 && body?.requires_confirmation && body.match) {
