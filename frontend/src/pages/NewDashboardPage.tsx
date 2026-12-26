@@ -137,8 +137,15 @@ const COLLECTION_INCENTIVE_TIERS = [
   { threshold: 100, amount: 5000 },
 ] as const;
 
-const collectionIncentiveForRate = (rate: number): number =>
-  [...COLLECTION_INCENTIVE_TIERS].reverse().find((tier) => rate >= tier.threshold)?.amount ?? 0;
+// The starting schedule is based on 370 clients. As the customer base grows,
+// each tier increases proportionally so the incentive remains fair to the
+// collector while preserving the published 70/80/90/100% starting amounts.
+const COLLECTION_INCENTIVE_BASELINE_CLIENTS = 370;
+
+const scaledCollectionIncentive = (amount: number, clientCount: number): number => {
+  if (clientCount <= 0) return 0;
+  return Math.round((amount * clientCount) / COLLECTION_INCENTIVE_BASELINE_CLIENTS);
+};
 
 const titleCase = (value: string): string => value.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 
@@ -502,7 +509,15 @@ const NewDashboardPageContent: React.FC = () => {
   }, [clientMonitor]);
 
   const collectionRate = Math.min(100, Math.max(0, metrics?.collection_rate ?? 0));
-  const collectionIncentive = collectionIncentiveForRate(collectionRate);
+  const incentiveClientCount = metrics?.total_subscribers && metrics.total_subscribers > 0
+    ? metrics.total_subscribers
+    : COLLECTION_INCENTIVE_BASELINE_CLIENTS;
+  const collectionIncentive = [...COLLECTION_INCENTIVE_TIERS]
+    .reverse()
+    .find((tier) => collectionRate >= tier.threshold);
+  const collectionIncentiveAmount = collectionIncentive
+    ? scaledCollectionIncentive(collectionIncentive.amount, incentiveClientCount)
+    : 0;
   const nextCollectionIncentiveTier = COLLECTION_INCENTIVE_TIERS.find((tier) => collectionRate < tier.threshold);
   const locationMatches = useMemo(() => {
     const term = locationQuery.trim().toLowerCase();
@@ -802,20 +817,21 @@ const NewDashboardPageContent: React.FC = () => {
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-orange-600 dark:text-orange-400">Monthly collection incentive</p>
                 <h2 className="mt-1 text-lg font-bold text-foreground">Collection rate</h2>
-                <p className="mt-1 text-sm text-muted-foreground">The current monthly rate maps to the incentive schedule below for salary review.</p>
+                <p className="mt-1 text-sm text-muted-foreground">The current monthly rate maps to the incentive schedule below for salary review. Amounts scale with the current client count.</p>
               </div>
               <button type="button" onClick={() => setShowCollectionRatePopup(false)} aria-label="Close collection incentive" className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-5 w-5" /></button>
             </div>
             <div className="mt-4 rounded-xl bg-orange-500/10 p-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300">Current monthly rate</p>
-              <div className="mt-1 flex items-end justify-between gap-3"><strong className="text-3xl font-bold tabular-nums text-foreground">{collectionRate.toFixed(1)}%</strong><span className="text-right text-sm font-semibold text-orange-700 dark:text-orange-300">{collectionIncentive ? `${peso(collectionIncentive)} eligible` : 'No incentive yet'}</span></div>
-              {nextCollectionIncentiveTier && <p className="mt-2 text-xs text-muted-foreground">Next tier: {nextCollectionIncentiveTier.threshold}% earns {peso(nextCollectionIncentiveTier.amount)}.</p>}
+              <div className="mt-1 flex items-end justify-between gap-3"><strong className="text-3xl font-bold tabular-nums text-foreground">{collectionRate.toFixed(1)}%</strong><span className="text-right text-sm font-semibold text-orange-700 dark:text-orange-300">{collectionIncentive ? `${peso(collectionIncentiveAmount)} eligible` : 'No incentive yet'}</span></div>
+              {nextCollectionIncentiveTier && <p className="mt-2 text-xs text-muted-foreground">Next tier: {nextCollectionIncentiveTier.threshold}% earns {peso(scaledCollectionIncentive(nextCollectionIncentiveTier.amount, incentiveClientCount))}.</p>}
               {!nextCollectionIncentiveTier && <p className="mt-2 text-xs text-muted-foreground">Maximum incentive tier reached for this month.</p>}
+              <p className="mt-2 text-xs text-muted-foreground">Scaled for {incentiveClientCount.toLocaleString('en-PH')} clients; baseline is {COLLECTION_INCENTIVE_BASELINE_CLIENTS} clients.</p>
             </div>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {COLLECTION_INCENTIVE_TIERS.map((tier) => {
                 const reached = collectionRate >= tier.threshold;
-                return <div key={tier.threshold} className={`rounded-xl border p-3 ${reached ? 'border-emerald-300 bg-emerald-500/10 dark:border-emerald-800' : 'border-border/70 bg-muted/30'}`}><div className="flex items-center justify-between gap-3"><span className="font-semibold text-foreground">{tier.threshold}% collection rate</span><span className={`text-xs font-bold ${reached ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground'}`}>{reached ? 'Reached' : 'Pending'}</span></div><p className="mt-1 text-lg font-bold tabular-nums text-foreground">{peso(tier.amount)} <span className="text-xs font-normal text-muted-foreground">salary incentive</span></p></div>;
+                return <div key={tier.threshold} className={`rounded-xl border p-3 ${reached ? 'border-emerald-300 bg-emerald-500/10 dark:border-emerald-800' : 'border-border/70 bg-muted/30'}`}><div className="flex items-center justify-between gap-3"><span className="font-semibold text-foreground">{tier.threshold}% collection rate</span><span className={`text-xs font-bold ${reached ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground'}`}>{reached ? 'Reached' : 'Pending'}</span></div><p className="mt-1 text-lg font-bold tabular-nums text-foreground">{peso(scaledCollectionIncentive(tier.amount, incentiveClientCount))} <span className="text-xs font-normal text-muted-foreground">salary incentive</span></p></div>;
               })}
             </div>
             <p className="mt-4 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs leading-5 text-muted-foreground">This popup is read-only. It shows the tier selected from the current month’s collection figures; posting the incentive to payroll requires payroll preparation and release.</p>
