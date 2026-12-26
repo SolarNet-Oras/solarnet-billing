@@ -261,7 +261,23 @@ const NewDashboardPageContent: React.FC = () => {
     if (manual) setRefreshing(true);
     try {
       const response = await api.get<{ data: DashboardMetrics }>('/dashboard/metrics');
-      setMetrics(response.data.data);
+      const overall = response.data.data;
+      if (collector) {
+        const collectorResponse = await api.get<{ summary?: Record<string, number> }>('/collector/dashboard', { params: { per_page: 1 } });
+        const summary = collectorResponse.data.summary ?? {};
+        setMetrics({
+          ...overall,
+          due_today: overall.due_today || summary.due_today || 0,
+          paid_invoices: overall.paid_invoices || summary.paid_count || 0,
+          unpaid_invoices: overall.unpaid_invoices || summary.unpaid || 0,
+          suspended_subscribers: overall.suspended_subscribers || summary.suspended || 0,
+          expired_subscribers: overall.expired_subscribers || summary.disconnected || 0,
+          collectible: overall.collectible || summary.total_collectibles || 0,
+          total_collected: overall.total_collected || summary.total_collected || 0,
+        });
+      } else {
+        setMetrics(overall);
+      }
     } catch (error) {
       logger.error('Failed to fetch dashboard metrics', error);
     } finally {
