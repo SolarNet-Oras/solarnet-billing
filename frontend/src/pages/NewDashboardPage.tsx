@@ -446,7 +446,7 @@ const NewDashboardPageContent: React.FC = () => {
   return (
     <DashboardLayout headerTitle="Client & billing overview" headerSubtitle="A real-time view of your subscribers, collections, and network readiness.">
       <div className="mx-auto flex max-w-7xl flex-col gap-6 pb-10">
-        <section>
+        {collector && <section>
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
             <div className="flex items-center gap-2">
@@ -477,7 +477,7 @@ const NewDashboardPageContent: React.FC = () => {
               ['Collection target', `${metrics?.collection_target_percentage ?? 0}%`, 'bg-orange-600'],
             ].map(([label, value, color]) => <button type="button" key={String(label)} onClick={() => window.location.assign('/remittances')} className={`rounded-xl p-3 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">Open collection desk</span></button>)}</div>
           </div>
-        </section>
+        </section>}
 
         {!collector && <section className="grid gap-2 lg:grid-cols-2">
           <div className="rounded-md border border-border/70 bg-card p-2.5 shadow-sm">
