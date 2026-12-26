@@ -269,7 +269,7 @@ const NewDashboardPageContent: React.FC = () => {
         setMetrics({
           ...overall,
           due_today: overall.due_today || summary.due_today || 0,
-          paid_invoices: overall.paid_invoices || summary.paid_count || 0,
+          paid_invoices: Number(summary.paid_count ?? overall.paid_invoices ?? 0),
           unpaid_invoices: overall.unpaid_invoices || summary.unpaid || 0,
           suspended_subscribers: overall.suspended_subscribers || summary.suspended || 0,
           expired_subscribers: overall.expired_subscribers || summary.disconnected || 0,

@@ -83,10 +83,12 @@ class RemittanceController extends Controller
         $unremittedCash = (clone $unremittedPayments)->where('payment_method', 'cash')->sum('amount');
         $summaryInvoices = Invoice::query()->whereIn('status', ['sent', 'overdue', 'partial']);
         $summaryPayments = Payment::query()->where('collector_id', $request->user()->id);
+        $monthStart = now('Asia/Manila')->startOfMonth();
+        $monthEnd = now('Asia/Manila')->endOfMonth();
         $summary = [
             'due_today' => (clone $summaryInvoices)->whereDate('due_date', $today)->where('balance', '>', 0)->count(),
             'paid' => (clone $summaryPayments)->where('payment_date', '>=', $today)->sum('amount'),
-            'paid_count' => (clone $summaryPayments)->where('payment_date', '>=', $today)->count(),
+            'paid_count' => (clone $summaryPayments)->whereBetween('payment_date', [$monthStart, $monthEnd])->count(),
             'unpaid' => (clone $summaryInvoices)->whereIn('status', ['sent', 'overdue'])->where('balance', '>', 0)->count(),
             'overdue' => (clone $summaryInvoices)->where('status', 'overdue')->where('balance', '>', 0)->count(),
             'partial' => (clone $summaryInvoices)->where('status', 'partial')->count(),
