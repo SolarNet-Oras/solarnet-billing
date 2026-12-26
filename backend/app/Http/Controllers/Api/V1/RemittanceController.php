@@ -81,7 +81,20 @@ class RemittanceController extends Controller
         $unremittedPayments = Payment::where('collector_id', $request->user()->id)->whereNull('remittance_id');
         $unremitted = (clone $unremittedPayments)->sum('amount');
         $unremittedCash = (clone $unremittedPayments)->where('payment_method', 'cash')->sum('amount');
-        return response()->json(['invoices' => $invoices, 'unremitted_amount' => (float) $unremitted, 'unremitted_cash_amount' => (float) $unremittedCash])
+        $summaryInvoices = Invoice::query()->whereIn('status', ['sent', 'overdue', 'partial']);
+        $summaryPayments = Payment::query()->where('collector_id', $request->user()->id);
+        $summary = [
+            'due_today' => (clone $summaryInvoices)->whereDate('due_date', $today)->where('balance', '>', 0)->count(),
+            'paid' => (clone $summaryPayments)->where('payment_date', '>=', $today)->sum('amount'),
+            'unpaid' => (clone $summaryInvoices)->whereIn('status', ['sent', 'overdue'])->where('balance', '>', 0)->count(),
+            'partial' => (clone $summaryInvoices)->where('status', 'partial')->count(),
+            'suspended' => Customer::where('status', 'suspended')->count(),
+            'disconnected' => Customer::where('status', 'expired')->count(),
+            'total_collectibles' => (float) (clone $summaryInvoices)->where('balance', '>', 0)->sum('balance'),
+            'total_collected' => (float) (clone $summaryPayments)->sum('amount'),
+        ];
+        $summary['total_need_to_collect'] = $summary['total_collectibles'];
+        return response()->json(['invoices' => $invoices, 'summary' => $summary, 'unremitted_amount' => (float) $unremitted, 'unremitted_cash_amount' => (float) $unremittedCash])
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
