@@ -445,7 +445,7 @@ const NewDashboardPageContent: React.FC = () => {
   return (
     <DashboardLayout headerTitle="Client & billing overview" headerSubtitle="A real-time view of your subscribers, collections, and network readiness.">
       <div className="mx-auto flex max-w-7xl flex-col gap-6 pb-10">
-        {!collector && <section>
+        <section>
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
             <div className="flex items-center gap-2">
@@ -535,7 +535,7 @@ const NewDashboardPageContent: React.FC = () => {
               return <div key={activity.id} className="rounded-xl border border-border/70 bg-muted/25 p-4"><div className="flex items-start gap-3"><div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${hasWarning ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'}`}>{hasWarning ? <CircleAlert className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}</div><div className="min-w-0"><p className="font-semibold text-foreground">{activityLabel(activity.job)}</p><p className="mt-1 text-sm text-muted-foreground">{detail}</p><p className="mt-2 text-xs text-muted-foreground">{activity.finished_at ? new Date(activity.finished_at).toLocaleString() : 'In progress'}</p></div></div></div>;
             })}
           </div>
-        </section>}
+        </section>
 
         {!collector && <section className="overflow-hidden rounded-xl border border-border/70 bg-gradient-to-br from-sky-500/[0.05] via-card to-rose-500/[0.04] p-3 shadow-sm">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
