@@ -13,7 +13,6 @@ use App\Models\PaymongoCheckout;
 use App\Models\Remittance;
 use App\Models\ServicePlan;
 use App\Models\User;
-use App\Models\CollectionRegistrationEvidence;
 use App\Models\FinancialEntry;
 use App\Models\CollectorCustomerAssignment;
 use App\Models\CollectionLocationDeferral;
