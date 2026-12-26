@@ -23,6 +23,7 @@ const dateTime = (value?: string | null) => value ? new Date(value).toLocaleStri
 export default function RemittancesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const needsReview = searchParams.get('needs_review') === '1';
+  const dueTodayOnly = searchParams.get('due_today') === '1';
   const { user } = useAuth();
   const collector = user?.role === 'collector' || user?.roles?.some((role) => typeof role === 'string' ? role === 'collector' : role.name === 'collector');
   const superAdmin = user?.role === 'super_admin' || user?.roles?.some((role) => typeof role === 'string' ? role === 'super_admin' : role.name === 'super_admin');
@@ -70,7 +71,8 @@ export default function RemittancesPage() {
       ? await api.get('/collector/dashboard', { params: { per_page: 200, q: search.trim() || undefined, sort } })
       : await api.get('/remittances', { params: { month: month || undefined, date_order: dateOrder, needs_review: needsReview ? 1 : undefined } });
     if (collector) {
-      setInvoices((response.data?.invoices?.data || []).map((invoice: Invoice) => ({
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+      setInvoices((response.data?.invoices?.data || []).filter((invoice: Invoice) => !dueTodayOnly || String(invoice.due_date_local || invoice.due_date).slice(0, 10) === today).map((invoice: Invoice) => ({
         ...invoice,
         due_date: invoice.due_date_local || invoice.due_date,
       })));
@@ -78,7 +80,7 @@ export default function RemittancesPage() {
       setUnremitted(Number(response.data?.unremitted_amount || 0));
     } else setRemittances(response.data?.data || []);
   };
-  useEffect(() => { void load(collectionSearch, collectionSort, remittanceMonth, remittanceDateOrder); }, [collector, collectionSort, remittanceMonth, remittanceDateOrder, needsReview]);
+  useEffect(() => { void load(collectionSearch, collectionSort, remittanceMonth, remittanceDateOrder); }, [collector, collectionSort, remittanceMonth, remittanceDateOrder, needsReview, dueTodayOnly]);
   useEffect(() => { setReturnCounts({}); setExcessAction(''); setShowExcessDialog(false); }, [liquidationTarget?.id]);
   useLiveDataRefresh(
     () => load(collectionSearch, collectionSort, remittanceMonth, remittanceDateOrder),

@@ -499,7 +499,7 @@ const NewDashboardPageContent: React.FC = () => {
               ['Total collectibles', peso(metrics?.collectible ?? 0), 'bg-violet-600'],
               ['Total collected', peso(metrics?.total_collected ?? 0), 'bg-cyan-600'],
                ['Collection rate', `${metrics?.collection_rate ?? 0}%`, 'bg-orange-600'],
-             ].map(([label, value, color]) => <button type="button" key={String(label)} onClick={() => window.location.assign('/remittances')} className={`rounded-xl p-3 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">Open collection desk</span></button>)}</div>}
+             ].map(([label, value, color]) => <button type="button" key={String(label)} onClick={() => window.location.assign(String(label).startsWith('Due today') ? '/remittances?due_today=1' : '/remittances')} className={`rounded-xl p-3 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">Open collection desk</span></button>)}</div>}
          </section>
 
         {!collector && <section className="grid gap-2 lg:grid-cols-2">
