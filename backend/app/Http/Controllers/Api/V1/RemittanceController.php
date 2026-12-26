@@ -13,6 +13,7 @@ use App\Models\PaymongoCheckout;
 use App\Models\Remittance;
 use App\Models\ServicePlan;
 use App\Models\User;
+use App\Models\CollectionRegistrationEvidence;
 use App\Models\FinancialEntry;
 use App\Models\CollectorCustomerAssignment;
 use App\Models\CollectionLocationDeferral;
@@ -155,6 +156,17 @@ class RemittanceController extends Controller
                 ->orderBy('price')
                 ->get(['id', 'name', 'price', 'download_speed', 'upload_speed']),
         ]);
+    }
+
+    public function submitMacEvidence(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate(['mac_address' => ['required', 'string', 'regex:/^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/']]);
+        $customer = Customer::whereHas('collectorAssignment', fn ($q) => $q->where('collector_id', $request->user()->id)->whereNull('unassigned_at'))->findOrFail($id);
+        $mac = strtoupper(str_replace('-', ':', $data['mac_address']));
+        $hex = str_replace(':', '', $mac);
+        abort_if(Customer::where('id', '!=', $customer->id)->whereNotNull('mac_address')->whereRaw("upper(replace(replace(mac_address, ':', ''), '-', '')) = ?", [$hex])->exists(), 422, 'This MAC address already belongs to another customer.');
+        $evidence = CollectionRegistrationEvidence::create(['customer_id' => $customer->id, 'collector_id' => $request->user()->id, 'status' => 'pending', 'review_notes' => 'Collector submitted MAC for administrator verification: '.$mac]);
+        return response()->json(['message' => 'MAC submitted for administrator approval. The customer was not changed.', 'evidence' => $evidence], 201);
     }
 
     /** Collectors may update only an installation point, never account status or profile fields. */

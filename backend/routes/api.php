@@ -477,6 +477,7 @@ Route::prefix('v1')->group(function () {
             Route::get('visits/{visitId}/photo', [CollectionPlannerController::class, 'visitPhoto']);
             Route::get('locations', [RemittanceController::class, 'collectorLocations']);
             Route::get('clients', [RemittanceController::class, 'collectorClients']);
+            Route::post('clients/{id}/mac-evidence', [RemittanceController::class, 'submitMacEvidence']);
             Route::put('clients/{id}/location', [RemittanceController::class, 'updateCollectorLocation'])->middleware('fresh.field.location');
             Route::post('clients/{id}/plan-change-request', [RemittanceController::class, 'requestCollectorPlanChange']);
             Route::post('clients/{id}/early-invoice', [RemittanceController::class, 'createCollectorEarlyInvoice']);
