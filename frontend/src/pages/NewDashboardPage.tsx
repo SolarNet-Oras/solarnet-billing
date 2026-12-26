@@ -59,6 +59,9 @@ interface DashboardMetrics {
   paid_invoices: number;
   partial_invoices: number;
   unpaid_invoices: number;
+  due_today?: number;
+  total_collected?: number;
+  total_need_to_collect?: number;
   total_billed: number;
   total_paid: number;
   partial_paid: number;
@@ -461,6 +464,16 @@ const NewDashboardPageContent: React.FC = () => {
             <MetricTile label="Suspended" value={metrics?.suspended_subscribers ?? 0} Icon={ShieldCheck} tone="bg-orange-500" />
             <MetricTile label="Disconnected" value={metrics?.expired_subscribers ?? 0} Icon={CircleOff} tone="bg-slate-600" />
             <MetricTile label={`Collectible · ${metrics?.billing_period?.label ?? 'This month'}`} value={peso(metrics?.collectible ?? 0)} Icon={Banknote} tone="bg-violet-600" />
+            <div className="col-span-full grid grid-cols-2 gap-3 border-t border-border/60 pt-4 md:grid-cols-4 xl:grid-cols-8">{[
+              ['Due today', metrics?.due_today ?? 0, 'bg-blue-600'],
+              ['Paid', metrics?.paid_invoices ?? 0, 'bg-emerald-600'],
+              ['Unpaid', metrics?.unpaid_invoices ?? 0, 'bg-rose-600'],
+              ['Suspended', metrics?.suspended_subscribers ?? 0, 'bg-amber-500'],
+              ['Disconnected', metrics?.expired_subscribers ?? 0, 'bg-slate-600'],
+              ['Total collectibles', peso(metrics?.collectible ?? 0), 'bg-violet-600'],
+              ['Total collected', peso(metrics?.total_collected ?? 0), 'bg-cyan-600'],
+              ['Need to collect', peso(metrics?.total_need_to_collect ?? 0), 'bg-orange-600'],
+            ].map(([label, value, color]) => <button type="button" key={String(label)} onClick={() => window.location.assign('/remittances')} className={`rounded-xl p-3 text-left text-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${color}`}><span className="block text-[10px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-1 block text-lg">{value}</strong><span className="mt-1 block text-[10px] text-white/70">Open collection desk</span></button>)}</div>
           </div>
         </section>}
 

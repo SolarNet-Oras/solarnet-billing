@@ -212,6 +212,7 @@ class DashboardController extends Controller
                 'monthly_revenue'       => round($monthRevenue, 2),
                 'revenue_change_pct'    => $revChangePct,
                 'pending_payments'      => $pendingPayments,
+                'due_today'             => (int) Invoice::query()->whereDate('due_date', $today)->where('balance', '>', 0)->whereIn('status', ['sent', 'partial', 'overdue'])->count(),
                 'overdue_invoices'      => $overdueInvoices,
                 'paid_invoices'         => $paidInvoices,
                 'partial_invoices'      => $partialInvoices,
@@ -220,6 +221,8 @@ class DashboardController extends Controller
                 'total_paid'            => round($totalPaid, 2),
                 'partial_paid'          => round($partialPaid, 2),
                 'collectible'           => round($collectible, 2),
+                'total_collected'       => round($totalPaid, 2),
+                'total_need_to_collect' => round($collectible, 2),
                 'collection_rate'       => $collectionRate,
                 'billing_period'        => [
                     'month' => $monthStart->format('Y-m'),
