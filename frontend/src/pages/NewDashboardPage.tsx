@@ -469,7 +469,7 @@ const NewDashboardPageContent: React.FC = () => {
            </div>}
              {collector && <div className="col-span-full grid grid-cols-2 gap-3 border-t border-border/60 pt-4 md:grid-cols-4 xl:grid-cols-8">{[
               ['Due today', metrics?.due_today ?? 0, 'bg-blue-600'],
-              ['Paid', metrics?.paid_invoices ?? 0, 'bg-emerald-600'],
+               [`Paid · ${metrics?.billing_period?.label ?? 'This month'}`, metrics?.paid_invoices ?? 0, 'bg-emerald-600'],
               ['Unpaid', metrics?.unpaid_invoices ?? 0, 'bg-rose-600'],
               ['Suspended', metrics?.suspended_subscribers ?? 0, 'bg-amber-500'],
               ['Disconnected', metrics?.expired_subscribers ?? 0, 'bg-slate-600'],
