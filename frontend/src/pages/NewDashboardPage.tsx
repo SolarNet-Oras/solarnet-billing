@@ -72,6 +72,8 @@ interface DashboardMetrics {
   collectible: number;
   disconnected_collectible?: number;
   previous_collectible?: number;
+  overall_collectible?: number;
+  overall_collection_rate?: number;
   billing_period: { month: string; label: string; start: string; end: string; timezone: string };
   collection_rate: number;
   online_users: number;
@@ -534,6 +536,9 @@ const NewDashboardPageContent: React.FC = () => {
   }, [clientMonitor]);
 
   const collectionRate = Math.min(100, Math.max(0, metrics?.collection_rate ?? 0));
+  const overallCollectible = metrics?.overall_collectible
+    ?? ((metrics?.collectible ?? 0) + (metrics?.previous_collectible ?? 0));
+  const overallCollectionRate = Math.min(100, Math.max(0, metrics?.overall_collection_rate ?? collectionRate));
   const incentiveClientCount = metrics?.total_subscribers && metrics.total_subscribers > 0
     ? metrics.total_subscribers
     : COLLECTION_INCENTIVE_BASELINE_CLIENTS;
@@ -644,8 +649,10 @@ const NewDashboardPageContent: React.FC = () => {
             <MetricTile label="Suspended" value={metrics?.suspended_subscribers ?? 0} Icon={ShieldCheck} tone="bg-orange-500" />
             <MetricTile label="Disconnected" value={metrics?.expired_subscribers ?? 0} Icon={CircleOff} tone="bg-slate-600" />
             <MetricTile label={`Collectible · ${metrics?.billing_period?.label ?? 'This month'}`} value={peso(metrics?.collectible ?? 0)} Icon={Banknote} tone="bg-violet-600" />
-            <MetricTile label={`Disconnected collectibles · ${metrics?.billing_period?.label ?? 'This month'}`} value={peso(metrics?.disconnected_collectible ?? 0)} Icon={CircleOff} tone="bg-slate-700" />
+            <MetricTile label="Disconnected collectibles · all months / years" value={peso(metrics?.disconnected_collectible ?? 0)} Icon={CircleOff} tone="bg-slate-700" />
             <MetricTile label="Previous month collectibles · excluding disconnected" value={peso(metrics?.previous_collectible ?? 0)} Icon={Clock3} tone="bg-indigo-600" />
+            <MetricTile label="Overall collectibles · all months / years · excluding disconnected" value={peso(overallCollectible)} Icon={Banknote} tone="bg-fuchsia-600" />
+            <MetricTile label="Collection rate · all months / years" value={`${overallCollectionRate}%`} Icon={Gauge} tone="bg-emerald-600" />
            </div>}
              {collector && <div className="collector-summary-grid col-span-full grid min-w-0 grid-cols-2 gap-1 border-t border-border/60 pt-2 md:grid-cols-4 xl:grid-cols-9">{[
               ['Due today', metrics?.due_today ?? 0, 'bg-blue-600'],

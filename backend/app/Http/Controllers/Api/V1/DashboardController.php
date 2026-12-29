@@ -238,6 +238,24 @@ class DashboardController extends Controller
             ->whereNotIn('status', ['draft', 'cancelled'])
             ->where('balance', '>', 0)
             ->sum('balance');
+        // The overall operating view intentionally spans every billing period.
+        // Disconnected customers are kept in their own historical balance card
+        // and never inflate the amount SolarNet is actively collecting.
+        $overallCollectible = (float) Invoice::query()
+            ->whereHas('customer', fn ($query) => $query->where('status', '!=', 'expired'))
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->where('balance', '>', 0)
+            ->sum('balance');
+        $overallInvoiceTotals = Invoice::query()
+            ->whereHas('customer', fn ($query) => $query->where('status', '!=', 'expired'))
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->selectRaw('COALESCE(SUM(total), 0) AS billed_total, COALESCE(SUM(paid_amount), 0) AS paid_total')
+            ->first();
+        $overallBilled = (float) ($overallInvoiceTotals->billed_total ?? 0);
+        $overallPaid = (float) ($overallInvoiceTotals->paid_total ?? 0);
+        $overallCollectionRate = $overallBilled > 0
+            ? round(($overallPaid / $overallBilled) * 100, 1)
+            : 0.0;
         $collectionRate  = $totalBilled > 0 ? round(($totalPaid / $totalBilled) * 100, 1) : 0.0;
         $collectorContribution = $totalPaid > 0
             ? round(((float) Payment::where('collector_id', optional($request->user())->id)
@@ -306,6 +324,8 @@ class DashboardController extends Controller
                 'collectible'           => round($collectible, 2),
                 'disconnected_collectible' => round($disconnectedCollectible, 2),
                 'previous_collectible' => round($previousCollectible, 2),
+                'overall_collectible' => round($overallCollectible, 2),
+                'overall_collection_rate' => $overallCollectionRate,
                 'total_collected'       => round($totalPaid, 2),
                 'total_need_to_collect' => round($collectible, 2),
                 'collection_target_percentage' => ($activeSubs + $suspended) > 0
