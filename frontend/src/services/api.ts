@@ -21,7 +21,9 @@ import {
   cacheApiResponse,
   cachedApiResponse,
   enqueueOfflineRequest,
+  isOfflineEligibleUser,
   isLikelyOfflineError,
+  loadOfflineSession,
   queuedResponse,
 } from '@/lib/offlineSupport';
 
@@ -206,6 +208,24 @@ api.interceptors.response.use(
       // decide whether to retry; do not redirect the whole application to the
       // login page from this internal maintenance request.
       if ((originalRequest?.url ?? '') === '/auth/refresh') {
+        return Promise.reject(error);
+      }
+
+      // Replayed work must never turn a temporary reconnect/refresh failure
+      // into a browser-wide logout. The queue keeps the item for the next
+      // successful connection attempt.
+      const replayHeaders = originalRequest?.headers as Record<string, unknown> | undefined;
+      if (String(replayHeaders?.['X-SolarNet-Offline-Replay'] || replayHeaders?.['x-solarnet-offline-replay'] || '').toLowerCase() === 'true') {
+        return Promise.reject(error);
+      }
+
+      // A valid remembered field session is the recovery path after an
+      // offline shift. Keep the current workspace visible while the caller or
+      // the background refresh retries the API; do not redirect to login on a
+      // transient 401 during reconnect.
+      const remembered = loadOfflineSession();
+      if (remembered && isOfflineEligibleUser(remembered.user)) {
+        tokenStorage.setToken(remembered.access_token);
         return Promise.reject(error);
       }
 

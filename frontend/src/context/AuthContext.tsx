@@ -157,6 +157,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         return;
       }
 
+      // If the network returned while the short-lived JWT was stale, preserve
+      // the remembered field workspace and let the next background refresh
+      // repair the token. Reconnecting must not unexpectedly log a collector
+      // or technician out in the middle of a field visit.
+      if (!isTenantApp() && restoreOfflineUser()) {
+        setLoading(false);
+        return;
+      }
+
       setUser(null);
       if (isTenantApp()) saasTenantService.logout(); else { tokenStorage.clearAll(); clearOfflineData(); }
     } finally {
