@@ -109,6 +109,10 @@ export default function RemittancesPage() {
         const customerStatus = String(invoice.customer?.status || '').toLowerCase();
         if (dashboardFilter === 'suspended' && customerStatus !== 'suspended') return false;
         if (dashboardFilter === 'disconnected' && customerStatus !== 'expired') return false;
+        // Disconnected accounts are intentionally excluded from the normal
+        // collection queue. The dashboard's Disconnected card supplies the
+        // explicit filter when a collector needs to review them.
+        if (!dashboardFilter && customerStatus === 'expired') return false;
         if (dashboardFilter === 'unpaid' && !(Number(invoice.balance) > 0 && ['sent', 'overdue', 'partial'].includes(String(invoice.status)))) return false;
         if (dashboardFilter === 'overdue' && !(Number(invoice.balance) > 0 && String(invoice.status) === 'overdue' && customerStatus === 'active')) return false;
         return true;

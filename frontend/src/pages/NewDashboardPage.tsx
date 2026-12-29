@@ -277,9 +277,14 @@ const MetricTile = ({ label, value, Icon, tone }: { label: string; value: string
 const NewDashboardPageContent: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const collector = [user?.role, ...(user?.roles || []).map((role) => typeof role === 'string' ? role : role.name)]
+  const dashboardRoles = [user?.role, ...(user?.roles || []).map((role) => typeof role === 'string' ? role : role.name)]
     .filter(Boolean)
-    .some((role) => String(role).trim().toLowerCase() === 'collector');
+    .map((role) => String(role).trim().toLowerCase());
+  // Some legacy accounts carry both a field role and an administrator role.
+  // Administrator dashboards must never receive collector-only metrics,
+  // even when `collector` is present in the secondary role list.
+  const hasCollectionAdminRole = dashboardRoles.some((role) => ['super_admin', 'admin', 'office_admin', 'cashier', 'accounting'].includes(role));
+  const collector = dashboardRoles.includes('collector') && !hasCollectionAdminRole;
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(() => loadOfflineWorkspaceSnapshot<DashboardMetrics>(collector ? 'collector-dashboard-metrics' : 'admin-dashboard-metrics'));
   const [loading, setLoading] = useState(() => !loadOfflineWorkspaceSnapshot<DashboardMetrics>(collector ? 'collector-dashboard-metrics' : 'admin-dashboard-metrics'));
   const [refreshing, setRefreshing] = useState(false);
