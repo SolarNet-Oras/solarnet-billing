@@ -69,6 +69,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const syncOfflineWork = useCallback(async (): Promise<void> => {
     if (isTenantApp() || typeof navigator === 'undefined' || !navigator.onLine) return;
+    // A reconnect can fire after Android WebView has recreated sessionStorage.
+    // Restore the remembered field token before calculating its queue scope;
+    // otherwise the queue appears empty and all replay requests are sent
+    // without authorization.
+    if (!tokenStorage.getToken()) {
+      const remembered = loadOfflineSession();
+      if (remembered) tokenStorage.setToken(remembered.access_token);
+    }
     if (!tokenStorage.getToken()) return;
 
     if (offlineQueueCount() === 0) return;
@@ -258,7 +266,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // this avoids a competing request/flicker during reconnect.
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       reconnectTimer = window.setTimeout(() => {
-        void syncOfflineWork().finally(() => {
+        void (async () => {
+          const remembered = !isTenantApp() ? loadOfflineSession() : null;
+          if (remembered && !tokenStorage.getToken()) tokenStorage.setToken(remembered.access_token);
+          // Rotate a stale JWT before replaying queued cash work or refreshing
+          // dashboard data. The helper is single-flight, so page requests that
+          // reconnect at the same time share one refresh safely.
+          if (remembered && isOfflineEligibleUser(remembered.user)) await refreshRememberedFieldToken();
+          await syncOfflineWork();
+        })().finally(() => {
           window.dispatchEvent(new Event('solarnet:live-data-refresh'));
         });
       }, 700);

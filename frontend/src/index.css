@@ -625,6 +625,50 @@ html[data-solar-field-mobile='true'] .solar-profile-avatar-image {
   object-fit: cover !important;
 }
 
+/* Collector summary metrics stay two-up on phones, including Chrome's
+ * "desktop site" mode. Keep the cards short enough that the full summary is
+ * scannable without a long vertical stack. */
+.collector-summary-grid {
+  min-width: 0;
+}
+
+.collector-summary-card {
+  min-height: 3.5rem;
+  height: 3.5rem;
+  overflow: hidden;
+}
+
+@media (max-width: 640px) {
+  .collector-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.25rem !important;
+  }
+
+  .collector-summary-card {
+    min-height: 3.25rem;
+    height: 3.25rem;
+  }
+
+  .collector-summary-hint {
+    display: none !important;
+  }
+}
+
+html[data-solar-field-mobile='true'] .collector-summary-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0.25rem !important;
+}
+
+html[data-solar-field-mobile='true'] .collector-summary-card {
+  min-height: 3.25rem !important;
+  height: 3.25rem !important;
+  padding: 0.25rem !important;
+}
+
+html[data-solar-field-mobile='true'] .collector-summary-hint {
+  display: none !important;
+}
+
 /* Public invoice checkout is deliberately light and high-contrast regardless
    of the staff dashboard theme stored on the same browser. */
 html.dark .invoice-quick-pay-card,

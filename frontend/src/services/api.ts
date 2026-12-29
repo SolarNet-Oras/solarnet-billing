@@ -164,6 +164,15 @@ api.interceptors.request.use(
     // such as /customer-portal-accounts must continue using the staff token.
     const isCustomerPortal = (config.url ?? '').startsWith('/customer-portal/');
     const isTenantApp = typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'app.solarnetportal.com';
+    // sessionStorage is intentionally short-lived, but Android WebView and
+    // browser tab recreation can clear it while the remembered collector or
+    // technician session is still valid. Restore that token synchronously
+    // before building the request so reconnects never send an unauthenticated
+    // request just because the tab storage was recreated.
+    if (!isCustomerPortal && !isTenantApp && !tokenStorage.getToken()) {
+      const remembered = loadOfflineSession();
+      if (remembered) tokenStorage.setToken(remembered.access_token);
+    }
     const token = isCustomerPortal
       ? localStorage.getItem('customer_token')
       : isTenantApp ? saasTenantService.getToken() : tokenStorage.getToken();

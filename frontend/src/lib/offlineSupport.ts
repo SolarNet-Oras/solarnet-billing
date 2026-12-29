@@ -121,7 +121,12 @@ const tokenScope = (token: string): string => {
 const currentToken = (): string | null => {
   if (typeof window === 'undefined') return null;
   try {
-    return window.sessionStorage.getItem('auth_token');
+    const sessionToken = window.sessionStorage.getItem('auth_token');
+    if (sessionToken) return sessionToken;
+    // Keep cache and workspace snapshot lookups scoped to the remembered
+    // field session when a mobile browser has recreated sessionStorage.
+    const remembered = JSON.parse(window.localStorage.getItem(OFFLINE_SESSION_KEY) || 'null') as OfflineSession | null;
+    return remembered?.access_token || null;
   } catch {
     return null;
   }
@@ -292,7 +297,7 @@ export const offlineQueueCount = (): number => {
 };
 
 const cacheKey = (config: AxiosRequestConfig): string | null => {
-  const token = typeof window === 'undefined' ? null : sessionStorage.getItem('auth_token');
+  const token = currentToken();
   if (!token) return null;
   const params = Object.entries((config.params || {}) as Record<string, unknown>)
     .filter(([, value]) => value !== undefined && value !== null && value !== '')
