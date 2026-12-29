@@ -42,6 +42,8 @@ const paymentMethodLabels: Record<string, string> = {
   bank_transfer: 'Bank Transfer',
   bank_bpi: 'BPI',
   bank_landbank: 'LandBank',
+  check: 'Check',
+  cheque: 'Check',
   paymongo: 'PayMongo',
   mobile_money: 'GCash',
   credit_card: 'Credit Card',

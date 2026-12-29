@@ -25,7 +25,7 @@ use Carbon\Carbon;
  */
 class FinancialMonitoringService
 {
-    private const WALLETS = ['cash', 'gcash', 'paymongo', 'bpi', 'landbank', 'online'];
+    private const WALLETS = ['cash', 'gcash', 'paymongo', 'bpi', 'landbank', 'check', 'online'];
 
     /**
      * PayMongo Send Funds can be reclassified only when the provider says the
@@ -1070,6 +1070,7 @@ class FinancialMonitoringService
             'paymongo' => 'paymongo',
             'bank_bpi', 'deposit_to_bpi', 'bank', 'bank_transfer', 'transfer' => 'bpi',
             'bank_landbank', 'deposit_to_landbank' => 'landbank',
+            'check', 'cheque' => 'check',
             'online', 'credit_card' => 'online',
             default => 'other',
         };

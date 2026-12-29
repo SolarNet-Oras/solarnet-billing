@@ -15,6 +15,7 @@ class MoneyFlowLogService
         $wallet = match ($payment->payment_method) {
             'cash' => 'cash', 'gcash' => 'gcash',
             'bank_bpi' => 'bpi', 'bank_landbank' => 'landbank',
+            'check', 'cheque' => 'check',
             default => 'paymongo',
         };
 
@@ -37,7 +38,11 @@ class MoneyFlowLogService
             $this->base($refund, 'payment_refunded', (float) $refund->amount, [
                 'payment_method' => $refund->payment_method,
                 'effect_type' => 'expense',
-                'source_wallet' => $refund->payment_method === 'cash' ? 'cash' : 'paymongo',
+                'source_wallet' => match ($refund->payment_method) {
+                    'cash' => 'cash',
+                    'check', 'cheque' => 'check',
+                    default => 'paymongo',
+                },
                 'occurred_at' => $refund->refunded_at ?? now(),
                 'metadata' => ['payment_id' => $refund->payment_id, 'reason' => $refund->reason],
             ])

@@ -42,6 +42,18 @@ class FinancialMonitoringServiceTest extends TestCase
         $this->assertSame(0.0, $wallets['gcash']['collections']);
     }
 
+    public function test_it_classifies_check_and_cheque_payments_into_the_check_wallet(): void
+    {
+        $wallets = FinancialMonitoringService::calculateWallets([
+            ['payment_method' => 'check', 'amount' => 999],
+            ['payment_method' => 'cheque', 'amount' => 500],
+        ], []);
+
+        $this->assertSame(1499.0, $wallets['check']['collections']);
+        $this->assertSame(1499.0, $wallets['check']['balance']);
+        $this->assertSame(0.0, $wallets['cash']['collections']);
+    }
+
     public function test_it_deducts_only_confirmed_provider_fees_from_the_channel_balance(): void
     {
         $wallets = FinancialMonitoringService::calculateWallets([

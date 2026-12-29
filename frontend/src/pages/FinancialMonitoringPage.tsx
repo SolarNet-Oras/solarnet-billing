@@ -128,7 +128,7 @@ export default function FinancialMonitoringPage(): React.JSX.Element {
     ? (data.paymongo_account_position.available ?? 0)
     : (wallets?.paymongo.balance ?? 0);
   const mergedGcashPaymongoAvailable = Math.max(0, wallets?.gcash.balance ?? 0) + paymongoUsableBalance;
-  const totalWalletMovement = (wallets?.cash.balance ?? 0) + mergedGcashPaymongoAvailable + (wallets?.bpi.balance ?? 0) + (wallets?.landbank.balance ?? 0);
+  const totalWalletMovement = (wallets?.cash.balance ?? 0) + mergedGcashPaymongoAvailable + (wallets?.bpi.balance ?? 0) + (wallets?.landbank.balance ?? 0) + (wallets?.check.balance ?? 0);
   const refreshedAt = data?.generated_at ? new Date(data.generated_at).toLocaleString('en-PH') : null;
   const roleNames = [user?.role, ...(user?.roles ?? []).map((role) => typeof role === 'string' ? role : role.name)].filter(Boolean);
   const canReviewRemittances = roleNames.some((role) => ['super_admin', 'admin', 'cashier', 'office_admin'].includes(role as string));

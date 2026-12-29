@@ -476,7 +476,7 @@ export interface Payment {
   cash_counted_amount?: number | null;
   cash_change_amount?: number | null;
   cash_change_advance_amount?: number | null;
-  payment_method: 'cash' | 'paymongo' | 'bank_bpi' | 'bank_landbank' | 'bank_transfer' | 'credit_card' | 'debit_card' | 'mobile_money' | 'other';
+  payment_method: 'cash' | 'paymongo' | 'bank_bpi' | 'bank_landbank' | 'bank_transfer' | 'check' | 'cheque' | 'credit_card' | 'debit_card' | 'mobile_money' | 'other';
   payment_date: string;
   transaction_id: string | null;
   reference: string | null;
