@@ -45,7 +45,7 @@ function DailyOperationsPaymongoPosition({ position }: { position?: PaymongoPosi
   </div>;
 }
 type Definition = { id: string; type: string; description: string; payment_method: string; effect_type?: string | null; source_wallet?: string | null; destination_wallet?: string | null; active?: boolean };
-type CashAdvanceEmployee = { id:string; name:string };
+type CashAdvanceEmployee = { id:string; name:string; roles?: string[]; eligible?: boolean; partner_dividend_eligible?: boolean };
 
 const CASH_DENOMINATIONS = [{ denomination: 1000, kind: 'bill' }, { denomination: 500, kind: 'bill' }, { denomination: 200, kind: 'bill' }, { denomination: 100, kind: 'bill' }, { denomination: 50, kind: 'bill' }, { denomination: 20, kind: 'bill' }, { denomination: 20, kind: 'coin' }, { denomination: 10, kind: 'coin' }, { denomination: 5, kind: 'coin' }, { denomination: 1, kind: 'coin' }] as const;
 const cashKey = (denomination: number, kind: string): string => `${denomination}_${kind}`;
@@ -88,6 +88,9 @@ export default function OperationsLedgerPage(): React.JSX.Element {
   const [detailEntry, setDetailEntry] = useState<Entry | null>(null);
   const [cashAdvanceEmployees, setCashAdvanceEmployees] = useState<CashAdvanceEmployee[]>([]);
   const [cashAdvanceEmployeeId, setCashAdvanceEmployeeId] = useState('');
+  const [cashAdvancePaymentMode, setCashAdvancePaymentMode] = useState('');
+  const [cashAdvanceBank, setCashAdvanceBank] = useState('');
+  const [cashAdvanceTermMonths, setCashAdvanceTermMonths] = useState('');
   const [internalTransferEntryId, setInternalTransferEntryId] = useState<string | null>(null);
   const [internalTransferDestination, setInternalTransferDestination] = useState<'bpi' | 'landbank'>('bpi');
   const [internalTransferReference, setInternalTransferReference] = useState('');
@@ -100,10 +103,34 @@ export default function OperationsLedgerPage(): React.JSX.Element {
   const descriptions = useMemo(() => [...new Set(activeDefinitions.filter((definition) => definition.type === type).map((definition) => definition.description))], [activeDefinitions, type]);
   const paymentOptions = useMemo(() => activeDefinitions.filter((definition) => definition.type === type && definition.description === description), [activeDefinitions, type, description]);
   const selectedDefinition = useMemo(() => activeDefinitions.find((definition) => definition.id === definitionId), [activeDefinitions, definitionId]);
+  const selectedCashAdvanceEmployee = useMemo(() => cashAdvanceEmployees.find((employee) => employee.id === cashAdvanceEmployeeId), [cashAdvanceEmployees, cashAdvanceEmployeeId]);
+  const cashAdvanceDescriptions = useMemo(() => {
+    if (!selectedCashAdvanceEmployee?.eligible) return [];
+    const values = ['Employee Salary Advance', 'Purchase Advance'];
+    if (selectedCashAdvanceEmployee.partner_dividend_eligible) values.push('Partners Dividend Advance');
+    return values;
+  }, [selectedCashAdvanceEmployee]);
+  const availableDescriptions = type === 'C/A' ? cashAdvanceDescriptions : descriptions;
+  const requiresAdvanceTerm = type === 'C/A' && ['Employee Salary Advance', 'Partners Dividend Advance'].includes(description);
   const movementTouchesCash = selectedDefinition?.source_wallet === 'cash' || selectedDefinition?.destination_wallet === 'cash';
   const movementBreakdown = useMemo(() => CASH_DENOMINATIONS.map(({ denomination, kind }) => ({ denomination, kind, count: Math.max(0, Number(movementCashCounts[cashKey(denomination, kind)] || 0)), amount: denomination * Math.max(0, Number(movementCashCounts[cashKey(denomination, kind)] || 0)) })), [movementCashCounts]);
   const cashBreakdown = useMemo(() => CASH_DENOMINATIONS.map(({ denomination, kind }) => ({ denomination, kind, count: Math.max(0, Number(cashCounts[cashKey(denomination, kind)] || 0)), amount: denomination * Math.max(0, Number(cashCounts[cashKey(denomination, kind)] || 0)) })), [cashCounts]);
   const cashCountedTotal = useMemo(() => cashBreakdown.reduce((total, row) => total + row.amount, 0), [cashBreakdown]);
+
+  useEffect(() => {
+    if (type !== 'C/A') return;
+    const method = cashAdvancePaymentMode === 'cash'
+      ? 'cash'
+      : cashAdvancePaymentMode === 'gcash'
+        ? 'gcash'
+        : cashAdvancePaymentMode === 'bank' && cashAdvanceBank
+          ? cashAdvanceBank === 'landbank' ? 'bank_landbank' : 'bank_bpi'
+          : '';
+    const match = method && description
+      ? activeDefinitions.find((definition) => definition.type === 'C/A' && definition.description === description && definition.payment_method === method)
+      : undefined;
+    setDefinitionId(match?.id ?? '');
+  }, [type, description, cashAdvancePaymentMode, cashAdvanceBank, activeDefinitions]);
 
   const load = async (): Promise<void> => {
     const periodParams = periodMode === 'month' ? { month } : { date };
@@ -163,15 +190,30 @@ export default function OperationsLedgerPage(): React.JSX.Element {
     event.preventDefault();
     if (isSaving || !definitionId) return;
     const definition = activeDefinitions.find((item) => item.id === definitionId);
+    if (type === 'C/A' && (!cashAdvanceEmployeeId || !cashAdvancePaymentMode || (cashAdvancePaymentMode === 'bank' && !cashAdvanceBank) || (requiresAdvanceTerm && !cashAdvanceTermMonths))) {
+      setError('Complete the employee, purpose, payment mode, bank (if needed), and repayment term before saving this cash advance.');
+      return;
+    }
     if (!canRecordAllDailyTransactions && definition && isMoneyInDefinition(definition)) {
       setError('Only an Administrator, Office Administrator, Cashier, or Super Administrator can record this money-in transaction.');
       return;
     }
     setError(''); setIsSaving(true);
     try {
-      await api.post('/financial-entries', { transaction_definition_id: definitionId, employee_id: type === 'C/A' ? cashAdvanceEmployeeId : null, amount: Number(amount), entry_date: date, reference: reference || null, idempotency_key: crypto.randomUUID(), cash_breakdown: movementTouchesCash ? movementBreakdown.map(({ denomination, kind, count }) => ({ denomination, kind, count })) : null });
+      await api.post('/financial-entries', {
+        transaction_definition_id: definitionId,
+        employee_id: type === 'C/A' ? cashAdvanceEmployeeId : null,
+        advance_type: type === 'C/A' ? description : null,
+        advance_payment_mode: type === 'C/A' ? cashAdvancePaymentMode : null,
+        advance_bank: type === 'C/A' && cashAdvancePaymentMode === 'bank' ? cashAdvanceBank : null,
+        repayment_term_months: type === 'C/A' && requiresAdvanceTerm ? Number(cashAdvanceTermMonths) : null,
+        amount: Number(amount), entry_date: date, reference: reference || null,
+        idempotency_key: crypto.randomUUID(),
+        cash_breakdown: movementTouchesCash ? movementBreakdown.map(({ denomination, kind, count }) => ({ denomination, kind, count })) : null,
+      });
       setType(''); setDescription(''); setDefinitionId(''); setAmount(''); setReference('');
       setCashAdvanceEmployeeId('');
+      setCashAdvancePaymentMode(''); setCashAdvanceBank(''); setCashAdvanceTermMonths('');
       setMovementCashCounts({});
       await load();
     } catch (requestError: any) { setError(requestError.response?.data?.message || 'Could not save this record.'); }
@@ -288,11 +330,18 @@ export default function OperationsLedgerPage(): React.JSX.Element {
       </div>
     </section>}
     <section className="grid gap-6 lg:grid-cols-3"><form onSubmit={save} className="rounded-2xl border border-border bg-card p-5"><h2 className="font-semibold text-foreground">Add daily record</h2><p className="mt-1 text-xs text-muted-foreground">Choose each field in order. Invalid combinations cannot be saved.</p><p className="mt-2 rounded-lg bg-violet-50 p-2 text-[11px] leading-4 text-violet-900 dark:bg-violet-950/30 dark:text-violet-200"><b>Wallet safety:</b> Direct GCash and PayMongo are displayed together but spent separately. Manual GCash records cannot move PayMongo money. Transfers made on PayMongo's official dashboard reduce the live balance and are recorded automatically after verification.</p><div className="mt-4 space-y-3">
-      <label className="block text-xs font-semibold text-muted-foreground">Type of transaction<select required value={type} onChange={(event) => { setType(event.target.value); setDescription(''); setDefinitionId(''); setCashAdvanceEmployeeId(''); }} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground"><option value="">Select transaction type</option>{types.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-      {type==='C/A'&&<label className="block text-xs font-semibold text-muted-foreground">Employee<select required value={cashAdvanceEmployeeId} onChange={event=>setCashAdvanceEmployeeId(event.target.value)} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground"><option value="">Select employee</option>{cashAdvanceEmployees.map(employee=><option key={employee.id} value={employee.id}>{employee.name}</option>)}</select><span className="mt-1 block text-[11px] font-normal text-muted-foreground">The full outstanding balance is deducted from the 30th payroll, limited by available salary.</span></label>}
-      <label className="block text-xs font-semibold text-muted-foreground">Description<select required disabled={!type} value={description} onChange={(event) => { setDescription(event.target.value); setDefinitionId(''); }} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground disabled:opacity-50"><option value="">{type ? 'Select description' : 'Select a type first'}</option>{descriptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+       <label className="block text-xs font-semibold text-muted-foreground">Type of transaction<select required value={type} onChange={(event) => { setType(event.target.value); setDescription(''); setDefinitionId(''); setCashAdvanceEmployeeId(''); setCashAdvancePaymentMode(''); setCashAdvanceBank(''); setCashAdvanceTermMonths(''); }} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground"><option value="">Select transaction type</option>{types.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+       {type==='C/A'&&<label className="block text-xs font-semibold text-muted-foreground">Employee / application user<select required value={cashAdvanceEmployeeId} onChange={event=>{setCashAdvanceEmployeeId(event.target.value);setDescription('');setDefinitionId('');setCashAdvancePaymentMode('');setCashAdvanceBank('');setCashAdvanceTermMonths('');}} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground"><option value="">Select employee or user</option>{cashAdvanceEmployees.map(employee=><option key={employee.id} value={employee.id} disabled={!employee.eligible}>{employee.name}{employee.roles?.length ? ` — ${employee.roles.join(', ')}` : ''}{!employee.eligible ? ' — payroll setup required' : ''}</option>)}</select><span className="mt-1 block text-[11px] font-normal text-muted-foreground">Payroll-eligible active employees and application users are listed. Termed advances are deducted on the 30th payroll up to available salary.</span></label>}
+       <label className="block text-xs font-semibold text-muted-foreground">Description<select required disabled={!type || (type==='C/A' && !cashAdvanceEmployeeId)} value={description} onChange={(event) => { setDescription(event.target.value); setDefinitionId(''); setCashAdvancePaymentMode(''); setCashAdvanceBank(''); setCashAdvanceTermMonths(''); }} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground disabled:opacity-50"><option value="">{type ? (type === 'C/A' && !cashAdvanceEmployeeId ? 'Select an employee first' : 'Select description') : 'Select a type first'}</option>{availableDescriptions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
+       {type==='C/A' && <>
+         <label className="block text-xs font-semibold text-muted-foreground">Payment mode<select required disabled={!description} value={cashAdvancePaymentMode} onChange={(event) => { setCashAdvancePaymentMode(event.target.value); setCashAdvanceBank(''); setDefinitionId(''); }} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground disabled:opacity-50"><option value="">{description ? 'Select payment mode' : 'Select a description first'}</option><option value="cash">Cash</option><option value="gcash">GCash</option><option value="bank">Bank</option></select></label>
+         {cashAdvancePaymentMode==='bank' && <label className="block text-xs font-semibold text-muted-foreground">Bank<select required value={cashAdvanceBank} onChange={(event) => { setCashAdvanceBank(event.target.value); setDefinitionId(''); }} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground"><option value="">Select bank</option><option value="bpi">BPI</option><option value="landbank">LandBank</option></select></label>}
+         {requiresAdvanceTerm && <label className="block text-xs font-semibold text-muted-foreground">Term of payment<select required value={cashAdvanceTermMonths} onChange={(event) => setCashAdvanceTermMonths(event.target.value)} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground"><option value="">Select term</option><option value="1">1 month</option><option value="2">2 months</option><option value="3">3 months</option></select></label>}
+       </>}
+       {type !== 'C/A' && <>
       <label className="block text-xs font-semibold text-muted-foreground">Payment method<select required disabled={!description} value={definitionId} onChange={(event) => setDefinitionId(event.target.value)} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-sm text-foreground disabled:opacity-50"><option value="">{description ? 'Select payment method' : 'Select a description first'}</option>{paymentOptions.map((option) => {const restricted=!canRecordAllDailyTransactions&&isMoneyInDefinition(option);return <option key={option.id} value={option.id} disabled={restricted}>{METHOD_LABELS[option.payment_method] ?? option.payment_method}{restricted?' — Office finance staff only':''}</option>})}</select>{!canRecordAllDailyTransactions&&paymentOptions.some(isMoneyInDefinition)&&<span className="mt-1 block text-[11px] font-normal text-muted-foreground">Money-in records require an Administrator, Office Administrator, Cashier, or Super Administrator.</span>}</label>
-      <label className="block text-xs font-semibold text-muted-foreground">Amount<input required min="0.01" step="0.01" type="number" value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-foreground" /></label>
+       </>}
+       <label className="block text-xs font-semibold text-muted-foreground">Amount<input required min="0.01" step="0.01" type="number" value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-foreground" /></label>
       <label className="block text-xs font-semibold text-muted-foreground">Reference / OR number <span className="font-normal">(optional)</span><input value={reference} onChange={(event) => setReference(event.target.value)} className="mt-1 w-full rounded-lg border border-input bg-background p-2 text-foreground" /></label>
       {cashMovementFields}
       <button disabled={isSaving || !definitionId || (type==='C/A'&&!cashAdvanceEmployeeId)} className="w-full rounded-lg bg-primary p-2 font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50">{isSaving ? 'Saving…' : 'Save record'}</button>

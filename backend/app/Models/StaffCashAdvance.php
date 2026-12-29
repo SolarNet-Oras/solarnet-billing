@@ -11,12 +11,13 @@ class StaffCashAdvance extends Model
     use HasUuids;
 
     protected $fillable = [
-        'user_id', 'financial_entry_id', 'payroll_disbursement_id', 'amount',
-        'settled_amount', 'status', 'issued_at', 'settled_at', 'notes',
+        'user_id', 'advance_type', 'financial_entry_id', 'payroll_disbursement_id', 'amount',
+        'payment_mode', 'term_months', 'settled_amount', 'status', 'issued_at', 'settled_at', 'notes',
     ];
 
     protected $casts = [
         'amount' => 'float', 'settled_amount' => 'float',
+        'term_months' => 'integer',
         'issued_at' => 'datetime', 'settled_at' => 'datetime',
     ];
 

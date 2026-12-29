@@ -196,9 +196,17 @@ class StaffAttendanceController extends Controller
             $otherDeductions = (float) ($profile?->monthly_deduction ?? 0) / 2;
             $gross = $base + $overtime + $allowance;
             $nonAdvanceDeductions = $otherDeductions + $sss + $philhealth + $pagibig + $late;
-            $outstandingAdvance = (float) StaffCashAdvance::query()->where('user_id', $user->id)->where('status', 'outstanding')->get()
-                ->sum(fn (StaffCashAdvance $advance) => max(0, $advance->amount - $advance->settled_amount));
-            $cashAdvance = $cutoff === 'second' ? min($outstandingAdvance, max(0, $gross - $nonAdvanceDeductions)) : 0;
+            $advances = StaffCashAdvance::query()->where('user_id', $user->id)->where('status', 'outstanding')->get();
+            $outstandingAdvance = (float) $advances->sum(fn (StaffCashAdvance $advance) => max(0, $advance->amount - $advance->settled_amount));
+            $scheduledAdvance = (float) $advances->sum(function (StaffCashAdvance $advance): float {
+                $remaining = max(0, (float) $advance->amount - (float) $advance->settled_amount);
+                $term = max(1, (int) ($advance->term_months ?: 1));
+
+                return $advance->term_months
+                    ? min($remaining, ceil(((float) $advance->amount / $term) * 100) / 100)
+                    : $remaining;
+            });
+            $cashAdvance = $cutoff === 'second' ? min($scheduledAdvance, max(0, $gross - $nonAdvanceDeductions)) : 0;
             $deductions = $nonAdvanceDeductions + $cashAdvance;
             $netPayBeforeRounding = round(max(0, $gross - $deductions), 2);
             $netPay = StaffPayrollService::roundNetPayUp($netPayBeforeRounding);

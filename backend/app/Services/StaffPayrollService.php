@@ -118,8 +118,17 @@ class StaffPayrollService
         $releaseDay = min(30, Carbon::instance($payDate)->timezone('Asia/Manila')->daysInMonth);
         $advances = StaffCashAdvance::query()->where('user_id', $user->id)->where('status', 'outstanding')->orderBy('issued_at')->get();
         $outstandingAdvance = (float) $advances->sum(fn (StaffCashAdvance $advance) => max(0, $advance->amount - $advance->settled_amount));
+        $scheduledAdvance = (float) $advances->sum(function (StaffCashAdvance $advance): float {
+            $remaining = max(0, (float) $advance->amount - (float) $advance->settled_amount);
+            $term = max(1, (int) ($advance->term_months ?: 1));
+
+            // Legacy advances have no term and retain the original full-balance rule.
+            return $advance->term_months
+                ? min($remaining, ceil(((float) $advance->amount / $term) * 100) / 100)
+                : $remaining;
+        });
         $cashAdvance = Carbon::instance($payDate)->timezone('Asia/Manila')->day === $releaseDay
-            ? min($outstandingAdvance, max(0, $gross - $nonAdvanceDeductions))
+            ? min($scheduledAdvance, max(0, $gross - $nonAdvanceDeductions))
             : 0;
         $deductions = $nonAdvanceDeductions + $cashAdvance;
         $netPayBeforeRounding = round(max(0, $gross - $deductions), 2);
@@ -132,7 +141,7 @@ class StaffPayrollService
             'pagibig_deduction'=>$money($pagibig), 'cash_advance_deduction'=>$money($cashAdvance), 'other_deductions'=>$money($other),
             'total_deductions'=>$money($deductions), 'net_pay'=>$netPay, 'present_days'=>$present,
             'worked_minutes'=>$rows->sum('worked_minutes'), 'overtime_minutes'=>$approvedOvertimeMinutes,
-            'calculation_snapshot'=>['daily_rate'=>$daily, 'monthly_salary'=>$profile->monthly_salary, 'required_daily_minutes'=>480, 'full_day_count'=>$fullDays, 'half_day_count'=>$halfDays, 'attendance_pay_rule'=>'480 minutes or more = full day; 1-479 minutes = half day; 0 minutes = no attendance pay', 'cash_advance_rule'=>'Outstanding employee cash advances are deducted on the 30th payroll up to available net salary; unpaid balance carries forward.', 'net_pay_before_rounding'=>$netPayBeforeRounding, 'net_pay_rounding_adjustment'=>$netPayRoundingAdjustment, 'net_pay_rounding_rule'=>'A final net salary with centavos is rounded upward to the next whole peso.', 'cash_advance_balance'=>$outstandingAdvance, 'cash_advance_ids'=>$advances->pluck('id')->values()->all(), 'rule_version'=>$government['rule_version'], 'attendance_record_ids'=>$rows->pluck('id')->values()->all(), 'installation_incentive_period'=>[$incentiveStart->toDateString(), $incentiveEnd->toDateString()], 'installation_incentive_allocation_ids'=>$incentives->pluck('id')->values()->all()],
+            'calculation_snapshot'=>['daily_rate'=>$daily, 'monthly_salary'=>$profile->monthly_salary, 'required_daily_minutes'=>480, 'full_day_count'=>$fullDays, 'half_day_count'=>$halfDays, 'attendance_pay_rule'=>'480 minutes or more = full day; 1-479 minutes = half day; 0 minutes = no attendance pay', 'cash_advance_rule'=>'Termed cash advances are deducted on the 30th payroll by their selected 1, 2, or 3 month installment, limited by available net salary. Legacy advances without a term retain the full outstanding-balance rule.', 'net_pay_before_rounding'=>$netPayBeforeRounding, 'net_pay_rounding_adjustment'=>$netPayRoundingAdjustment, 'net_pay_rounding_rule'=>'A final net salary with centavos is rounded upward to the next whole peso.', 'cash_advance_balance'=>$outstandingAdvance, 'cash_advance_scheduled_deduction'=>$scheduledAdvance, 'cash_advance_ids'=>$advances->pluck('id')->values()->all(), 'rule_version'=>$government['rule_version'], 'attendance_record_ids'=>$rows->pluck('id')->values()->all(), 'installation_incentive_period'=>[$incentiveStart->toDateString(), $incentiveEnd->toDateString()], 'installation_incentive_allocation_ids'=>$incentives->pluck('id')->values()->all()],
         ];
     }
 

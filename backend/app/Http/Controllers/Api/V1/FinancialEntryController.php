@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class FinancialEntryController extends Controller
@@ -226,9 +227,22 @@ class FinancialEntryController extends Controller
     {
         return response()->json(['data' => User::query()
             ->where('is_active', true)
-            ->whereHas('compensation')
+            ->with(['roles:id,name', 'compensation:user_id'])
             ->orderBy('name')
-            ->get(['id', 'name'])]);
+            ->get(['id', 'name'])
+            ->map(function (User $user): array {
+                $name = mb_strtolower(trim((string) $user->name));
+                $partnerNames = collect(config('daily_operations.partner_dividend_names', []))
+                    ->map(fn ($partner) => mb_strtolower(trim((string) $partner)));
+
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'roles' => $user->roles->pluck('name')->values()->all(),
+                    'eligible' => $user->compensation !== null,
+                    'partner_dividend_eligible' => $partnerNames->contains($name),
+                ];
+            })]);
     }
 
     public function createDefinition(Request $request): JsonResponse
@@ -299,6 +313,10 @@ class FinancialEntryController extends Controller
             'cash_breakdown.*.kind' => ['required_with:cash_breakdown', 'in:bill,coin'],
             'cash_breakdown.*.count' => ['required_with:cash_breakdown', 'integer', 'min:0', 'max:100000'],
             'employee_id' => ['nullable', 'uuid', 'exists:users,id'],
+            'advance_type' => ['nullable', Rule::in(['Employee Salary Advance', 'Purchase Advance', 'Partners Dividend Advance'])],
+            'advance_payment_mode' => ['nullable', Rule::in(['cash', 'gcash', 'bank'])],
+            'advance_bank' => ['nullable', Rule::in(['bpi', 'landbank'])],
+            'repayment_term_months' => ['nullable', Rule::in([1, 2, 3])],
         ]);
         $definition = TransactionDefinition::query()->whereKey($data['transaction_definition_id'])->where('active', true)->first();
         if (!$definition) return response()->json(['message' => 'The selected transaction type, description, and payment method is not valid.'], 422);
@@ -307,9 +325,43 @@ class FinancialEntryController extends Controller
         if ($definition->type === 'C/A') {
             abort_unless(filled($data['employee_id'] ?? null), 422, 'Select the employee receiving this cash advance.');
             $cashAdvanceEmployee = User::query()->whereKey($data['employee_id'])->where('is_active', true)
-                ->whereDoesntHave('roles', fn ($query) => $query->where('name', 'super_admin'))
                 ->whereHas('compensation')->first();
             abort_unless($cashAdvanceEmployee, 422, 'The selected employee is not eligible for payroll cash advances.');
+
+            $advanceType = $data['advance_type'] ?? $definition->description;
+            abort_unless($advanceType === $definition->description, 422, 'The selected cash-advance purpose does not match the transaction definition.');
+            abort_unless(filled($data['advance_payment_mode'] ?? null), 422, 'Select the cash-advance payment mode.');
+            if ($data['advance_payment_mode'] === 'bank') {
+                abort_unless(filled($data['advance_bank'] ?? null), 422, 'Select BPI or LandBank for a bank cash advance.');
+            }
+
+            $paymentMethod = match ($data['advance_payment_mode']) {
+                'cash' => 'cash',
+                'gcash' => 'gcash',
+                'bank' => ($data['advance_bank'] ?? null) === 'landbank' ? 'bank_landbank' : 'bank_bpi',
+                default => null,
+            };
+            abort_unless($paymentMethod !== null, 422, 'Select BPI or LandBank for a bank cash advance.');
+            abort_unless($definition->payment_method === $paymentMethod, 422, 'The selected payment mode does not match the transaction definition.');
+
+            if ($advanceType === 'Partners Dividend Advance') {
+                $partnerNames = collect(config('daily_operations.partner_dividend_names', []))
+                    ->map(fn ($partner) => mb_strtolower(trim((string) $partner)));
+                abort_unless($partnerNames->contains(mb_strtolower(trim((string) $cashAdvanceEmployee->name))), 422, 'Partners Dividend Advance is available only to approved partners.');
+            }
+
+            if (in_array($advanceType, ['Employee Salary Advance', 'Partners Dividend Advance'], true)) {
+                abort_unless(filled($data['repayment_term_months'] ?? null), 422, 'Select a repayment term of 1, 2, or 3 months.');
+            } else {
+                $data['repayment_term_months'] = null;
+            }
+
+            $data['notes'] = trim(implode(' ', array_filter([
+                trim((string) ($data['notes'] ?? '')),
+                'Purpose: '.$advanceType.'.',
+                'Payment mode: '.($data['advance_payment_mode'] === 'bank' ? strtoupper((string) $data['advance_bank']) : ucfirst((string) $data['advance_payment_mode'])).'.',
+                $data['repayment_term_months'] ? 'Term: '.$data['repayment_term_months'].' month(s).' : null,
+            ])));
         }
         if ($definition->effect_type === 'cash_in' && $definition->source_wallet === null && in_array($definition->destination_wallet, ['cash', 'gcash', 'bpi', 'landbank'], true)) {
             abort_unless(
@@ -349,11 +401,14 @@ class FinancialEntryController extends Controller
                 }
             }
 
+            $entryData = $data;
+            unset($entryData['employee_id'], $entryData['advance_type'], $entryData['advance_payment_mode'], $entryData['advance_bank'], $entryData['repayment_term_months']);
+
             $entry = FinancialEntry::create([
-                ...$data,
+                ...$entryData,
                 'type' => $definition->effect_type === 'expense' ? 'expense' : 'sale',
                 'category' => $definition->type,
-                'description' => $definition->type === 'C/A' ? $cashAdvanceEmployee->name : $definition->description,
+                'description' => $definition->type === 'C/A' ? $definition->description.' — '.$cashAdvanceEmployee->name : $definition->description,
                 'payment_method' => $definition->payment_method,
                 'effect_type' => $definition->effect_type,
                 'source_wallet' => $definition->source_wallet,
@@ -365,6 +420,9 @@ class FinancialEntryController extends Controller
                     'user_id' => $data['employee_id'],
                     'financial_entry_id' => $entry->id,
                     'amount' => $data['amount'],
+                    'advance_type' => $data['advance_type'] ?? $definition->description,
+                    'payment_mode' => $data['advance_payment_mode'] ?? null,
+                    'term_months' => $data['repayment_term_months'] ?? null,
                     'settled_amount' => 0,
                     'status' => 'outstanding',
                     'issued_at' => now('UTC'),
