@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Activity, ArrowRight, Bell, CheckCircle, ClipboardList, FilePlus2, MapPin, Navigation, Search, UserPlus } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useAuth } from '@/hooks/useAuth';
@@ -127,6 +127,8 @@ type PendingRegistration = {
   created_at: string;
 };
 
+export type TechnicianWorkspaceTab = 'map' | 'traffic' | 'tickets' | 'application' | 'register';
+
 const emptyRepairForm: RepairForm = {
   resolution_notes: '', findings: '', actions_performed: '', equipment_replaced: '', materials_used: '',
 };
@@ -183,9 +185,14 @@ function SeenByAvatars({ ticket }: { ticket: Ticket }) {
   );
 }
 
-export default function TechnicianDashboardPage() {
+type TechnicianDashboardPageProps = {
+  dedicatedTab?: TechnicianWorkspaceTab;
+};
+
+export default function TechnicianDashboardPage({ dedicatedTab }: TechnicianDashboardPageProps = {}) {
   const { user } = useAuth();
-  const [tab, setTab] = useState<'map' | 'traffic' | 'tickets' | 'application' | 'register'>('map');
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<TechnicianWorkspaceTab>(dedicatedTab || 'map');
   const [clients, setClients] = useState<Client[]>(() => loadOfflineWorkspaceSnapshot<Client[]>('technician-dashboard-clients') ?? []);
   const [tickets, setTickets] = useState<Ticket[]>(() => loadOfflineWorkspaceSnapshot<Ticket[]>('technician-dashboard-tickets') ?? []);
   const [selected, setSelected] = useState<Client | null>(null);
@@ -209,6 +216,10 @@ export default function TechnicianDashboardPage() {
   const [registrationLocationBusy, setRegistrationLocationBusy] = useState(false);
   const [registrationLocationMessage, setRegistrationLocationMessage] = useState('');
   const seenTicketIds = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (dedicatedTab) setTab(dedicatedTab);
+  }, [dedicatedTab]);
 
   const loadWorkspace = useCallback(async (): Promise<void> => {
     const response = await api.get('/dashboard/technician', { headers: { 'Cache-Control': 'no-cache' } });
@@ -429,22 +440,58 @@ export default function TechnicianDashboardPage() {
     [tickets],
   );
 
+  const assignedTicketCount = useMemo(
+    () => tickets.filter((ticket) => !isCompletedTicket(ticket) && ticket.assigned_to === user?.id).length,
+    [tickets, user?.id],
+  );
+  const availableTicketCount = useMemo(
+    () => tickets.filter((ticket) => !isCompletedTicket(ticket) && !ticket.assigned_to).length,
+    [tickets],
+  );
+
+  const openWorkspace = (nextTab: TechnicianWorkspaceTab): void => {
+    if (dedicatedTab) {
+      setTab(nextTab);
+      return;
+    }
+    navigate(`/technician/${nextTab}`);
+  };
+
   const openTicketsWorkspace = async (): Promise<void> => {
     // The click is the audit event. The endpoint marks every active ticket
     // visible to this technician in one request, while the existing row-level
     // fallback keeps the workspace usable if the device is temporarily offline.
-    setTab('tickets');
     try {
       await api.post('/dashboard/technician/tickets/seen');
-      await loadWorkspace();
     } catch {
       // Offline field sessions continue to use the cached ticket snapshot.
     }
+    if (dedicatedTab) {
+      setTab('tickets');
+      await loadWorkspace().catch(() => undefined);
+    } else {
+      navigate('/technician/tickets');
+    }
+  };
+
+  const dedicatedTitle: Record<TechnicianWorkspaceTab, string> = {
+    tickets: 'My tickets',
+    application: 'New client application',
+    register: 'New client registration',
+    map: 'Client location map',
+    traffic: 'Live traffic monitor',
+  };
+  const dedicatedDescription: Record<TechnicianWorkspaceTab, string> = {
+    tickets: 'Review every assigned or available field ticket, claim work, and submit completion details.',
+    application: 'Submit a prospective client application for administrator approval.',
+    register: 'Capture the exact installation point and register the installed client device.',
+    map: 'Search saved client locations and open directions for the selected installation point.',
+    traffic: 'Inspect current DHCP leases, queues, and network traffic for registered clients.',
   };
 
   return <DashboardLayout><main className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
-    <header><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Field workspace</p><h1 className="mt-1 text-2xl font-bold">Technician dashboard</h1><p className="mt-1 text-sm text-muted-foreground">Client map and live network reference, plus every available or assigned field ticket.</p></header>
-    <section aria-label="Technician workspaces" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <header className={`rounded-2xl border bg-card p-5 shadow-sm ${dedicatedTab === 'tickets' ? 'border-primary/30 bg-gradient-to-br from-primary/10 via-card to-card' : ''}`}><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Field workspace</p><h1 className="mt-1 text-2xl font-bold">{dedicatedTab ? dedicatedTitle[dedicatedTab] : 'Technician dashboard'}</h1><p className="mt-1 max-w-2xl text-sm text-muted-foreground">{dedicatedTab ? dedicatedDescription[dedicatedTab] : 'Choose a workspace below to focus on one field task at a time.'}</p></div>{dedicatedTab && <Link to="/dashboard" className="inline-flex shrink-0 items-center justify-center rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold hover:bg-muted">← Dashboard</Link>}</div></header>
+    {!dedicatedTab && <section aria-label="Technician workspaces" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <button type="button" onClick={() => void openTicketsWorkspace()} className={`group relative min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'tickets' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
         {newTicketCount > 0 && <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-rose-500 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-white"><Bell className="h-3 w-3" />New</span>}
         <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><ClipboardList className="h-5 w-5" /></span>
@@ -452,27 +499,28 @@ export default function TechnicianDashboardPage() {
         {newTicketCount > 0 && <span className="mt-2 block text-xs font-semibold text-rose-600">{newTicketCount} new ticket{newTicketCount === 1 ? '' : 's'} waiting</span>}
         <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open workspace <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
       </button>
-      <button type="button" onClick={() => setTab('application')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'application' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
+      <button type="button" onClick={() => openWorkspace('application')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'application' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
         <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600"><FilePlus2 className="h-5 w-5" /></span>
         <span className="mt-3 flex items-end justify-between gap-3"><span><span className="block font-semibold">New client application</span><span className="mt-1 block text-xs text-muted-foreground">Start a client request for office approval.</span></span><span className="text-2xl font-bold text-emerald-600">{pendingRegistrations.length}</span></span>
         <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open application <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
       </button>
-      <button type="button" onClick={() => setTab('register')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'register' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
+      <button type="button" onClick={() => openWorkspace('register')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'register' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
         <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-sky-500/10 text-sky-600"><UserPlus className="h-5 w-5" /></span>
         <span className="mt-3 block font-semibold">New client registration</span><span className="mt-1 block text-xs text-muted-foreground">Capture GPS, plan, and the installed ONU/router.</span>
         <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open registration <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
       </button>
-      <button type="button" onClick={() => setTab('map')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'map' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
+      <button type="button" onClick={() => openWorkspace('map')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'map' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
         <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-violet-500/10 text-violet-600"><MapPin className="h-5 w-5" /></span>
         <span className="mt-3 flex items-end justify-between gap-3"><span><span className="block font-semibold">Client map</span><span className="mt-1 block text-xs text-muted-foreground">Open saved client locations and directions.</span></span><span className="text-2xl font-bold text-violet-600">{clients.length}</span></span>
         <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open map <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
       </button>
-      <button type="button" onClick={() => setTab('traffic')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'traffic' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
+      <button type="button" onClick={() => openWorkspace('traffic')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'traffic' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
         <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-amber-500/10 text-amber-600"><Activity className="h-5 w-5" /></span>
         <span className="mt-3 flex items-end justify-between gap-3"><span><span className="block font-semibold">Live traffic</span><span className="mt-1 block text-xs text-muted-foreground">Check queues, leases, and current network traffic.</span></span><span className="text-2xl font-bold text-amber-600">{monitor.length}</span></span>
         <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open monitor <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
       </button>
-    </section>
+    </section>}
+    {dedicatedTab === 'tickets' && <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Ticket summary"><div className="rounded-xl border border-primary/20 bg-primary/5 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">All active tickets</p><p className="mt-1 text-2xl font-bold text-primary">{activeTicketCount}</p><p className="mt-1 text-xs text-muted-foreground">Assigned or available to claim</p></div><div className="rounded-xl border border-rose-200 bg-rose-50/70 p-4 dark:border-rose-900/50 dark:bg-rose-950/20"><p className="text-xs font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">New tickets</p><p className="mt-1 text-2xl font-bold text-rose-700 dark:text-rose-300">{newTicketCount}</p><p className="mt-1 text-xs text-rose-700/70 dark:text-rose-300/70">Not yet seen on this account</p></div><div className="rounded-xl border border-sky-200 bg-sky-50/70 p-4 dark:border-sky-900/50 dark:bg-sky-950/20"><p className="text-xs font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">Assigned to you</p><p className="mt-1 text-2xl font-bold text-sky-700 dark:text-sky-300">{assignedTicketCount}</p><p className="mt-1 text-xs text-sky-700/70 dark:text-sky-300/70">Your active field work</p></div><div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/50 dark:bg-emerald-950/20"><p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Available to claim</p><p className="mt-1 text-2xl font-bold text-emerald-700 dark:text-emerald-300">{availableTicketCount}</p><p className="mt-1 text-xs text-emerald-700/70 dark:text-emerald-300/70">Open installation or repair work</p></div></section>}
     {error && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-700">{notice}</p>}
 

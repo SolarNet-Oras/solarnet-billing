@@ -881,7 +881,8 @@ const NewDashboardPageContent: React.FC = () => {
 
 const NewDashboardPage: React.FC = () => {
   const { user } = useAuth();
-  const technician = user?.role === 'technician' || user?.roles?.some((role) => typeof role === 'string' ? role === 'technician' : role.name === 'technician');
+  const technicianRoles = ['technician', 'tenant_technician', 'tenant_collector_technician'];
+  const technician = technicianRoles.some((roleName) => user?.role === roleName || user?.roles?.some((role) => typeof role === 'string' ? role === roleName : role.name === roleName));
   return technician ? <TechnicianDashboardPage /> : <NewDashboardPageContent />;
 };
 

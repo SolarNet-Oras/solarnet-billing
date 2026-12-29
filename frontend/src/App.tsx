@@ -59,6 +59,7 @@ import PublicWebsiteAssistant from '@/components/customer/PublicWebsiteAssistant
 import CollectionMonitoringPage from '@/pages/CollectionMonitoringPage';
 import SaasAdminPage from '@/pages/SaasAdminPage';
 import TenantWorkspaceRoutes from '@/components/TenantWorkspaceRoutes';
+import TechnicianWorkspacePage from '@/pages/TechnicianWorkspacePage';
 
 // ============================================================================
 // Main App Component
@@ -95,6 +96,14 @@ const App: React.FC = (): JSX.Element => {
                 element={
                   <ProtectedRoute>
                     <NewDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/technician/:section"
+                element={
+                  <ProtectedRoute allowedRoles={['technician', 'tenant_technician', 'tenant_collector_technician']}>
+                    <TechnicianWorkspacePage />
                   </ProtectedRoute>
                 }
               />

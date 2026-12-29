@@ -21,6 +21,7 @@ import { NetworkDevicesPage } from '@/pages/NetworkDevicesPage';
 import SmsAdvisoryPage from '@/pages/SmsAdvisoryPage';
 import UnregisteredLeasesPage from '@/pages/UnregisteredLeasesPage';
 import saasTenantService from '@/services/saasTenantService';
+import TechnicianWorkspacePage from '@/pages/TechnicianWorkspacePage';
 
 const protect = (page: ReactNode): React.JSX.Element => <ProtectedRoute>{page}</ProtectedRoute>;
 
@@ -30,6 +31,7 @@ export default function TenantWorkspaceRoutes(): React.JSX.Element {
     <Route path="/" element={signedIn ? <Navigate to="/dashboard" replace /> : <SaasAppPage />} />
     <Route path="/verify-application" element={<SaasAppPage />} />
     <Route path="/dashboard" element={protect(<NewDashboardPage />)} />
+    <Route path="/technician/:section" element={protect(<TechnicianWorkspacePage />)} />
     <Route path="/customers" element={protect(<CustomersPage />)} />
     <Route path="/customers/new" element={protect(<CreateCustomerPage />)} />
     <Route path="/customers/create" element={protect(<CreateCustomerPage />)} />
