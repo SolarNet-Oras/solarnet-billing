@@ -303,12 +303,12 @@ const UsageSpeedGauge = ({
 const MetricTile = ({ label, value, Icon, tone, change = 0, changeFormat = 'count' }: { label: string; value: string | number; Icon: LucideIcon; tone: string; change?: number; changeFormat?: 'count' | 'peso' | 'percent' }) => (
   <div className="group relative overflow-hidden rounded-md border border-border/70 bg-card p-2 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
     <div className={`absolute -right-5 -top-5 h-16 w-16 rounded-full opacity-20 blur-2xl ${tone}`} />
-    <div className="relative flex items-start justify-between gap-3 pr-9">
+    <div className="relative pr-9">
       <div className="min-w-0">
         <p className="text-[8px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
         <p className="mt-0.5 text-base font-bold tracking-tight text-foreground tabular-nums">{value}</p>
       </div>
-      <div className={`flex h-6 w-6 items-center justify-center rounded-md text-white shadow-md ${tone}`}>
+      <div className={`absolute right-2 top-0 flex h-6 w-6 items-center justify-center rounded-md text-white shadow-md ${tone}`}>
         <Icon className="h-3 w-3" strokeWidth={2.25} />
       </div>
     </div>
