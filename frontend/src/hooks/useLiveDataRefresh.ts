@@ -21,7 +21,7 @@ liveDataChannel?.addEventListener('message',()=>{
 
 export function useLiveDataRefresh(
   refresh: () => void | Promise<void>,
-  { enabled = true, intervalMs = 3_000 }: Options = {},
+  { enabled = true, intervalMs = 2_000 }: Options = {},
 ): void {
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
@@ -33,6 +33,7 @@ export function useLiveDataRefresh(
       if (running || document.visibilityState !== 'visible' || !navigator.onLine) return;
       running = true;
       try { await refreshRef.current(); }
+      catch { /* Keep the last good screen when a poll briefly fails. */ }
       finally { running = false; }
     };
     const resume = (): void => { void run(); };

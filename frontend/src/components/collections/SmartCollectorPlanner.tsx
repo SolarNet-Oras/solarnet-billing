@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Camera, CheckCircle2, LocateFixed, MapPin, Navigation, RefreshCw, Route, SkipForward } from 'lucide-react';
 import api from '@/services/api';
+import { useLiveDataRefresh } from '@/hooks/useLiveDataRefresh';
 
 type Customer = { id: string; full_name: string; account_number: string; address?: string; contact_number?: string | null; email?: string | null; mac_address?: string | null; gps_coordinates?: { latitude: number; longitude: number } };
 type Stop = { id: string; sequence: number; status: string; priority_level: string; location_source: string; address_group: string; collectible_balance: number; attempt_count: number; latitude?: number | null; longitude?: number | null; straight_line_km?: number | null; active_visit_id?: string | null; customer: Customer; visits?: { id: string; status: string }[] };
@@ -37,8 +38,9 @@ export default function SmartCollectorPlanner({ onCollect }: { onCollect: (invoi
   const [attemptProofPhoto, setAttemptProofPhoto] = useState<File | null>(null);
   const [completionOutcome, setCompletionOutcome] = useState('');
   const [completionRemark, setCompletionRemark] = useState('');
-  const load = useCallback(async () => { const response = await api.get('/collector/smart-dashboard'); setData(response.data); }, []);
+  const load = useCallback(async () => { const response = await api.get('/collector/smart-dashboard', { headers: { 'Cache-Control': 'no-cache' } }); setData(response.data); }, []);
   useEffect(() => { void load(); const listener = (event: Event) => { const payment = (event as CustomEvent).detail?.payment; if (payment?.id) setLastPayment(payment); void load(); }; window.addEventListener('solarnet:collection-updated', listener); return () => window.removeEventListener('solarnet:collection-updated', listener); }, [load]);
+  useLiveDataRefresh(load, { enabled: !busy, intervalMs: 2_000 });
 
   const position = (): Promise<GeolocationPosition | null> => new Promise((resolve) => {
     if (!navigator.geolocation) return resolve(null);

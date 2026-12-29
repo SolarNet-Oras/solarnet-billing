@@ -76,8 +76,8 @@ export default function RemittancesPage() {
 
   const load = async (search = collectionSearch, sort = collectionSort, month = remittanceMonth, dateOrder = remittanceDateOrder) => {
     const response = collector
-      ? await api.get('/collector/dashboard', { params: { per_page: 200, q: search.trim() || undefined, sort } })
-      : await api.get('/remittances', { params: { month: month || undefined, date_order: dateOrder, needs_review: needsReview ? 1 : undefined } });
+      ? await api.get('/collector/dashboard', { params: { per_page: 200, q: search.trim() || undefined, sort }, headers: { 'Cache-Control': 'no-cache' } })
+      : await api.get('/remittances', { params: { month: month || undefined, date_order: dateOrder, needs_review: needsReview ? 1 : undefined }, headers: { 'Cache-Control': 'no-cache' } });
     if (collector) {
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
       setInvoices((response.data?.invoices?.data || []).filter((invoice: Invoice) => {

@@ -313,10 +313,10 @@ const NewDashboardPageContent: React.FC = () => {
   const fetchMetrics = useCallback(async (manual = false): Promise<void> => {
     if (manual) setRefreshing(true);
     try {
-      const response = await api.get<{ data: DashboardMetrics }>('/dashboard/metrics');
+      const response = await api.get<{ data: DashboardMetrics }>('/dashboard/metrics', { headers: { 'Cache-Control': 'no-cache' } });
       const overall = response.data.data;
       if (collector) {
-        const collectorResponse = await api.get<{ summary?: Record<string, number> }>('/collector/dashboard', { params: { per_page: 1 } });
+        const collectorResponse = await api.get<{ summary?: Record<string, number> }>('/collector/dashboard', { params: { per_page: 1 }, headers: { 'Cache-Control': 'no-cache' } });
         const summary = collectorResponse.data.summary ?? {};
         setMetrics({
           ...overall,
@@ -335,7 +335,7 @@ const NewDashboardPageContent: React.FC = () => {
       logger.error('Failed to fetch dashboard metrics', error);
       if (collector) {
         try {
-          const response = await api.get<{ summary?: Record<string, number> }>('/collector/dashboard', { params: { per_page: 1 } });
+          const response = await api.get<{ summary?: Record<string, number> }>('/collector/dashboard', { params: { per_page: 1 }, headers: { 'Cache-Control': 'no-cache' } });
           const summary = response.data.summary ?? {};
           const collected = Number(summary.total_collected ?? 0);
           const collectible = Number(summary.total_collectibles ?? 0);
@@ -408,7 +408,7 @@ const NewDashboardPageContent: React.FC = () => {
 
   const fetchLocations = useCallback(async (): Promise<void> => {
     try {
-      const response = await api.get<{ data: ClientLocation[] }>('/collector/locations');
+      const response = await api.get<{ data: ClientLocation[] }>('/collector/locations', { headers: { 'Cache-Control': 'no-cache' } });
       const next = response.data.data ?? [];
       setLocations(next);
       setSelectedLocation((current) => current ? next.find((location) => location.id === current.id) ?? next[0] ?? null : next[0] ?? null);
@@ -430,7 +430,7 @@ const NewDashboardPageContent: React.FC = () => {
   const fetchMissingMacClients = useCallback(async (): Promise<void> => {
     if (!collector) return;
     try {
-      const response = await api.get<{ data: CollectorClient[] }>('/collector/clients', { params: { missing_mac: 1, per_page: 200 } });
+      const response = await api.get<{ data: CollectorClient[] }>('/collector/clients', { params: { missing_mac: 1, per_page: 200 }, headers: { 'Cache-Control': 'no-cache' } });
       setMissingMacClients(response.data.data ?? []);
     } catch (error) {
       logger.error('Failed to load clients missing MAC addresses', error);
@@ -451,7 +451,9 @@ const NewDashboardPageContent: React.FC = () => {
 
   useLiveDataRefresh(async () => {
     if (collector) {
-      await fetchLocations();
+      // Keep collector cards, map pins, and missing-MAC work synchronized
+      // without touching search text, open dialogs, or form state.
+      await Promise.all([fetchMetrics(), fetchLocations(), fetchMissingMacClients()]);
       return;
     }
     await Promise.all([fetchMetrics(),fetchClientMonitor()]);

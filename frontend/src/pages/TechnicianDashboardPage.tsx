@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, ClipboardList, MapPin, Navigation, Search, UserPlus, Wrench } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import api from '@/services/api';
+import { useLiveDataRefresh } from '@/hooks/useLiveDataRefresh';
 
 type Client = {
   id: string;
@@ -159,31 +160,35 @@ export default function TechnicianDashboardPage() {
   const [registrationLocationBusy, setRegistrationLocationBusy] = useState(false);
   const [registrationLocationMessage, setRegistrationLocationMessage] = useState('');
 
-  const loadWorkspace = async (): Promise<void> => {
-    const response = await api.get('/dashboard/technician');
+  const loadWorkspace = useCallback(async (): Promise<void> => {
+    const response = await api.get('/dashboard/technician', { headers: { 'Cache-Control': 'no-cache' } });
     setClients(response.data.clients || []);
     setTickets(response.data.tickets || []);
     setServicePlans(response.data.service_plans || []);
     setPendingRegistrations(response.data.pending_registrations || []);
     setSelected((current) => current || response.data.clients?.[0] || null);
-  };
+  }, []);
 
-  useEffect(() => {
-    void loadWorkspace().catch((requestError) => setError(requestError.response?.data?.message || 'Could not load field work.'));
+  const loadMonitor = useCallback(async (): Promise<void> => {
+    const response = await api.get('/dashboard/technician-monitor', { params: { _: Date.now() }, headers: { 'Cache-Control': 'no-cache' } });
+    setMonitor(response.data.data || []);
+    setCheckedAt(new Date().toLocaleTimeString('en-PH'));
   }, []);
 
   useEffect(() => {
+    void loadWorkspace().catch((requestError) => setError(requestError.response?.data?.message || 'Could not load field work.'));
+  }, [loadWorkspace]);
+
+  // Poll in the background without toggling page loading states or replacing
+  // the active tab, filters, ticket forms, or selected client.
+  useLiveDataRefresh(loadWorkspace, { intervalMs: 2_000 });
+
+  useEffect(() => {
     if (tab !== 'traffic') return;
-    const load = () => {
-      void api.get('/dashboard/technician-monitor').then((response) => {
-        setMonitor(response.data.data || []);
-        setCheckedAt(new Date().toLocaleTimeString('en-PH'));
-      });
-    };
-    load();
-    const timer = window.setInterval(load, 5000);
-    return () => window.clearInterval(timer);
-  }, [tab]);
+    void loadMonitor();
+  }, [loadMonitor, tab]);
+
+  useLiveDataRefresh(loadMonitor, { enabled: tab === 'traffic', intervalMs: 2_000 });
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
