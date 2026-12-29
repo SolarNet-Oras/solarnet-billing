@@ -669,6 +669,98 @@ html[data-solar-field-mobile='true'] .collector-summary-hint {
   display: none !important;
 }
 
+/* Technician field work is intentionally dense: two workspace cards fit on a
+   phone without horizontal scrolling, and ticket summaries keep the primary
+   action visible above the fold. */
+.technician-workspace-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem !important;
+}
+
+.technician-workspace-card {
+  min-height: 7rem !important;
+  padding: 0.75rem !important;
+  border-radius: 0.875rem !important;
+}
+
+.technician-field-header {
+  padding: 0.875rem !important;
+  border-radius: 0.875rem !important;
+}
+
+.technician-ticket-summary > div {
+  min-height: 4.5rem;
+  padding: 0.625rem !important;
+}
+
+.technician-ticket-card {
+  padding: 0.75rem !important;
+}
+
+.technician-ticket-meta {
+  padding: 0.5rem 0.625rem !important;
+  font-size: 0.6875rem;
+}
+
+.technician-ticket-card > details {
+  margin-top: 0.375rem !important;
+}
+
+.technician-ticket-card > button {
+  margin-top: 0.625rem !important;
+  padding: 0.5rem 0.75rem !important;
+  font-size: 0.75rem !important;
+}
+
+@media (min-width: 1024px) {
+  .technician-workspace-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .technician-field-header {
+    padding: 0.625rem !important;
+  }
+
+  .technician-field-header h1 {
+    font-size: 1.125rem !important;
+    line-height: 1.35 !important;
+  }
+
+  .technician-field-header p {
+    font-size: 0.6875rem !important;
+    line-height: 1.35 !important;
+  }
+
+  .technician-workspace-card {
+    min-height: 6.25rem !important;
+    padding: 0.625rem !important;
+  }
+
+  .technician-ticket-summary {
+    gap: 0.375rem !important;
+  }
+
+  .technician-ticket-summary > div {
+    min-height: 4rem;
+    padding: 0.5rem !important;
+  }
+
+  .technician-ticket-card {
+    padding: 0.625rem !important;
+  }
+
+  .technician-ticket-meta {
+    padding: 0.375rem 0.5rem !important;
+  }
+}
+
+html[data-solar-field-mobile='true'] .technician-workspace-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0.375rem !important;
+}
+
 /* Public invoice checkout is deliberately light and high-contrast regardless
    of the staff dashboard theme stored on the same browser. */
 html.dark .invoice-quick-pay-card,
