@@ -7,6 +7,7 @@ import FiberOpticBackground from '@/components/FiberOpticBackground';
 type LoginMethod = 'account_number' | 'password';
 
 const inputClass = 'mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200';
+const looksLikeAccountNumber = (value: string): boolean => /^\d{10}$/.test(value.trim()) || /^PENDING-[A-Z0-9]+$/i.test(value.trim());
 
 const CustomerLoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -34,9 +35,13 @@ const CustomerLoginPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
+      const passwordIdentity = form.identity.trim();
+      const passwordAccountNumber = method === 'password' && looksLikeAccountNumber(passwordIdentity)
+        ? passwordIdentity
+        : undefined;
       const result = method === 'account_number'
         ? await customerPortalService.login(form.identity, form.account_number)
-        : await customerPortalService.login(form.identity, undefined, form.password);
+        : await customerPortalService.login(passwordIdentity, passwordAccountNumber, form.password);
       localStorage.setItem('customer_token', result.access_token);
       localStorage.setItem('customer_data', JSON.stringify(result.customer));
       const requested = new URLSearchParams(location.search).get('next');
@@ -70,13 +75,14 @@ const CustomerLoginPage: React.FC = () => {
           <p className="px-2 pb-1 pt-2 text-center text-xs font-medium text-slate-600">Account number is the recommended sign-in method.</p>
         </div>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <label className="block text-sm font-semibold">{method === 'account_number' ? 'Registered email or full name' : 'Registered email'}
-            <input required autoFocus autoComplete="username" type={method === 'password' ? 'email' : 'text'} value={form.identity} onChange={event => setForm({ ...form, identity: event.target.value })} placeholder={method === 'account_number' ? 'juan@email.com or Juan Dela Cruz' : 'juan@email.com'} className={inputClass} />
+          <label className="block text-sm font-semibold">{method === 'account_number' ? 'Registered email or full name' : 'Registered email or account number'}
+            <input required autoFocus autoComplete="username" type="text" inputMode={method === 'password' ? 'email' : 'text'} value={form.identity} onChange={event => setForm({ ...form, identity: event.target.value })} placeholder={method === 'account_number' ? 'juan@email.com or Juan Dela Cruz' : 'you@email.com or 10-digit account number'} className={inputClass} />
           </label>
           {method === 'account_number' ? <label className="block text-sm font-semibold">Account number
             <input required inputMode="numeric" autoComplete="off" value={form.account_number} onChange={event => setForm({ ...form, account_number: event.target.value.trim() })} placeholder="Your SolarNet account number" className={inputClass} />
           </label> : <label className="block text-sm font-semibold">Portal password
             <input required type="password" autoComplete="current-password" value={form.password} onChange={event => setForm({ ...form, password: event.target.value })} placeholder="Your portal password" className={inputClass} />
+            <span className="mt-1 block text-xs font-normal text-slate-500">Use the temporary password from SolarNet together with your account number, or use your registered email.</span>
           </label>}
           <button disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 font-bold text-white hover:bg-sky-700 disabled:opacity-50">{loading ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <LogIn className="h-5 w-5" />}{loading ? 'Checking account…' : 'Open my account'}</button>
         </form>

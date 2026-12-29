@@ -42,8 +42,10 @@ class CustomerPortalController extends Controller
     public function login(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'identity'       => 'nullable|string|max:255|required_without:email',
-            'email'          => 'nullable|email|max:255|required_without:identity',
+            // Password sign-in may use the account number directly. The
+            // passwordless lookup still requires identity + account number.
+            'identity'       => 'nullable|string|max:255|required_without_all:email,account_number',
+            'email'          => 'nullable|email|max:255|required_without_all:identity,account_number',
             'password'       => 'nullable|string',
             'account_number' => 'nullable|string|max:64|required_without:password',
         ]);
@@ -141,7 +143,7 @@ class CustomerPortalController extends Controller
                     'email' => $customer->email,
                     'contact_number' => $customer->contact_number,
                     'status' => $customer->status,
-                    'portal_password_change_required' => false,
+                    'portal_password_change_required' => (bool) $customer->portal_password_change_required,
                 ],
                 'access_token' => $token,
                 'token_type' => 'bearer',
