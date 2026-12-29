@@ -678,9 +678,15 @@ html[data-solar-field-mobile='true'] .collector-summary-hint {
 }
 
 .technician-workspace-card {
+  min-width: 0 !important;
+  overflow: hidden;
   min-height: 7rem !important;
   padding: 0.75rem !important;
   border-radius: 0.875rem !important;
+}
+
+.technician-workspace-icon {
+  flex: 0 0 auto;
 }
 
 .technician-field-header {
