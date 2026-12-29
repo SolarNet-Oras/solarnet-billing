@@ -5,7 +5,9 @@ const OFFLINE_SESSION_KEY = 'solarnet-offline-session-v1';
 const OFFLINE_QUEUE_KEY = 'solarnet-offline-queue-v1';
 const OFFLINE_FAILURE_KEY = 'solarnet-offline-failures-v1';
 const OFFLINE_CACHE_PREFIX = 'solarnet-offline-cache-v1:';
-const OFFLINE_SESSION_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+// Field staff may keep working without a connection for one shift, but a
+// remembered session must not remain valid indefinitely on a shared device.
+const OFFLINE_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const OFFLINE_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const OFFLINE_CACHE_MAX_BYTES = 900_000;
 const OFFLINE_CACHE_MAX_ENTRIES = 80;
@@ -124,7 +126,15 @@ export const isOfflineQueueableRequest = (config: AxiosRequestConfig): boolean =
   if (['get', 'head', 'options'].includes(method)) return false;
   if (isFormData(config.data)) return false;
   if (headerValue(config.headers, 'X-SolarNet-Offline-Replay') === 'true') return false;
-  return headerValue(config.headers, 'X-SolarNet-Offline-Queue') === 'true' || queueablePath(requestPath(config));
+  const path = requestPath(config);
+  // Only physical cash collection is safe to queue. PayMongo/GCash, bank
+  // transfers, and checks need an online confirmation and must never be
+  // silently replayed as a cash transaction.
+  if (/^\/collector\/(?:plans\/)?invoices\/[^/]+\/collect$/.test(path)) {
+    const paymentMethod = String((config.data as Record<string, unknown> | undefined)?.payment_method || '').toLowerCase();
+    if (paymentMethod !== 'cash') return false;
+  }
+  return headerValue(config.headers, 'X-SolarNet-Offline-Queue') === 'true' || queueablePath(path);
 };
 
 const cacheablePath = (path: string): boolean => [
@@ -244,12 +254,18 @@ export const offlineQueueCount = (): number => {
 const cacheKey = (config: AxiosRequestConfig): string | null => {
   const token = typeof window === 'undefined' ? null : sessionStorage.getItem('auth_token');
   if (!token) return null;
-  const query = config.params ? `?${new URLSearchParams(config.params as Record<string, string>).toString()}` : '';
+  const params = Object.entries((config.params || {}) as Record<string, unknown>)
+    .filter(([, value]) => value !== undefined && value !== null && value !== '')
+    .map(([key, value]) => [key, String(value)] as [string, string]);
+  const query = params.length ? `?${new URLSearchParams(params).toString()}` : '';
   return `${OFFLINE_CACHE_PREFIX}${encodeURIComponent(tokenScope(token))}:${encodeURIComponent(`${requestPath(config)}${query}`)}`;
 };
 
 export const cacheApiResponse = (config: InternalAxiosRequestConfig, data: unknown): void => {
   if (!isOfflineCacheableRequest(config)) return;
+  // Keep the complete collection dataset as the offline search index. A
+  // response for one online search term must not replace that full dataset.
+  if (String((config.params as Record<string, unknown> | undefined)?.q || '').trim()) return;
   const storage = browserStorage();
   const key = cacheKey(config);
   if (!storage || !key) return;
@@ -278,18 +294,50 @@ export const cacheApiResponse = (config: InternalAxiosRequestConfig, data: unkno
 export const cachedApiResponse = (config: AxiosRequestConfig): AxiosResponse | null => {
   if (!isOfflineCacheableRequest(config)) return null;
   const storage = browserStorage();
-  const key = cacheKey(config);
-  if (!storage || !key) return null;
-  try {
-    const stored = JSON.parse(storage.getItem(key) || 'null') as StoredResponse | null;
+  const token = currentToken();
+  if (!storage || !token) return null;
+
+  const makeResponse = (stored: StoredResponse | null, fallback = false): AxiosResponse | null => {
     if (!stored || Date.now() - new Date(stored.saved_at).getTime() > OFFLINE_CACHE_MAX_AGE_MS) return null;
     return {
       data: stored.data,
       status: 200,
       statusText: 'OK (offline cache)',
-      headers: { 'x-solarnet-offline-cache': 'true' },
+      headers: {
+        'x-solarnet-offline-cache': 'true',
+        ...(fallback ? { 'x-solarnet-offline-cache-fallback': 'true' } : {}),
+      },
       config,
     } as AxiosResponse;
+  };
+
+  try {
+    const exactKey = cacheKey(config);
+    const exact = exactKey ? makeResponse(JSON.parse(storage.getItem(exactKey) || 'null') as StoredResponse | null) : null;
+    if (exact) return exact;
+
+    // Search requests carry a different query string on every term. Reuse the
+    // most recent full collection response for an offline client-side search
+    // instead of making the search box unusable without a network.
+    const scopePrefix = `${OFFLINE_CACHE_PREFIX}${encodeURIComponent(tokenScope(token))}:`;
+    const baseKey = `${scopePrefix}${encodeURIComponent(requestPath(config))}`;
+    const base = makeResponse(JSON.parse(storage.getItem(baseKey) || 'null') as StoredResponse | null, true);
+    if (base) return base;
+
+    const pathPrefix = baseKey;
+    const candidates: { stored: StoredResponse; hasSearch: boolean }[] = [];
+    for (let index = 0; index < storage.length; index += 1) {
+      const candidateKey = storage.key(index);
+      if (!candidateKey?.startsWith(pathPrefix)) continue;
+      const candidate = JSON.parse(storage.getItem(candidateKey) || 'null') as StoredResponse | null;
+      if (candidate) {
+        const requestKey = decodeURIComponent(candidateKey.slice(pathPrefix.length));
+        candidates.push({ stored: candidate, hasSearch: /[?&]q=/.test(requestKey) });
+      }
+    }
+    candidates.sort((left, right) => Number(left.hasSearch) - Number(right.hasSearch)
+      || String(right.stored.saved_at).localeCompare(String(left.stored.saved_at)));
+    return makeResponse(candidates[0]?.stored || null, true);
   } catch {
     return null;
   }

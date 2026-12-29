@@ -201,6 +201,14 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
 
+      // A background refresh can legitimately fail after a long offline
+      // period. Let the caller keep its remembered 12-hour field session and
+      // decide whether to retry; do not redirect the whole application to the
+      // login page from this internal maintenance request.
+      if ((originalRequest?.url ?? '') === '/auth/refresh') {
+        return Promise.reject(error);
+      }
+
       // Clear authentication data
       tokenStorage.clearAll();
       

@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import SmartCollectorPlanner from '@/components/collections/SmartCollectorPlanner';
 import { useLiveDataRefresh } from '@/hooks/useLiveDataRefresh';
 
-type Invoice = { id: string; invoice_number: string; due_date: string; due_date_local?: string; balance: number; previous_balance?: number; customer_outstanding?: number; customer?: { id?: string; account_number: string; full_name: string; address?: string; status?: string } };
+type Invoice = { id: string; invoice_number: string; due_date: string; due_date_local?: string; balance: number; status?: string; previous_balance?: number; customer_outstanding?: number; customer?: { id?: string; account_number: string; full_name: string; address?: string; status?: string } };
 type CashLine = { denomination: number; kind: 'bill' | 'coin'; count: number; amount: number };
 type Checkout = { checkout_url: string; reference_number: string; invoice_number: string; checkout_session_id?: string };
 type QrPayment = { checkout_id: string; payment_intent_id: string; client_key: string; public_key: string; base_url?: string; qr_image_url?: string | null; reference_number: string; invoice_number: string; amount: number; status: string; expires_at?: string | null };
@@ -30,7 +30,6 @@ export default function RemittancesPage() {
   const collector = user?.role === 'collector' || user?.roles?.some((role) => typeof role === 'string' ? role === 'collector' : role.name === 'collector');
   const superAdmin = user?.role === 'super_admin' || user?.roles?.some((role) => typeof role === 'string' ? role === 'super_admin' : role.name === 'super_admin');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [collectorSummary, setCollectorSummary] = useState<Record<string, number>>({});
   const [collectionSearch, setCollectionSearch] = useState('');
   const [collectionSort, setCollectionSort] = useState<'due_date' | 'address'>('due_date');
   const [unremitted, setUnremitted] = useState(0);
@@ -73,6 +72,18 @@ export default function RemittancesPage() {
   const [attemptVisitDate, setAttemptVisitDate] = useState('');
   const [attemptList, setAttemptList] = useState<any[]>([]);
   const [showAttemptPicker, setShowAttemptPicker] = useState(false);
+  const [online, setOnline] = useState<boolean>(() => typeof navigator === 'undefined' || navigator.onLine);
+
+  useEffect(() => {
+    const handleOnline = () => setOnline(true);
+    const handleOffline = () => setOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   const load = async (search = collectionSearch, sort = collectionSort, month = remittanceMonth, dateOrder = remittanceDateOrder) => {
     const response = collector
@@ -80,7 +91,20 @@ export default function RemittancesPage() {
       : await api.get('/remittances', { params: { month: month || undefined, date_order: dateOrder, needs_review: needsReview ? 1 : undefined }, headers: { 'Cache-Control': 'no-cache' } });
     if (collector) {
       const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
-      setInvoices((response.data?.invoices?.data || []).filter((invoice: Invoice) => {
+      const cachedHeader = typeof response.headers?.get === 'function'
+        ? response.headers.get('x-solarnet-offline-cache') === 'true'
+        : String((response.headers as unknown as Record<string, unknown> | undefined)?.['x-solarnet-offline-cache'] || '') === 'true';
+      const requestedSearch = search.trim().toLowerCase();
+      const sourceInvoices = (response.data?.invoices?.data || []) as Invoice[];
+      const searchableInvoices = cachedHeader && requestedSearch
+        ? sourceInvoices.filter((invoice) => [
+          invoice.customer?.full_name,
+          invoice.customer?.account_number,
+          invoice.customer?.address,
+          invoice.invoice_number,
+        ].some((value) => String(value || '').toLowerCase().includes(requestedSearch)))
+        : sourceInvoices;
+      setInvoices(searchableInvoices.filter((invoice: Invoice) => {
         if (dueTodayOnly && String(invoice.due_date_local || invoice.due_date).slice(0, 10) !== today) return false;
         const customerStatus = String(invoice.customer?.status || '').toLowerCase();
         if (dashboardFilter === 'suspended' && customerStatus !== 'suspended') return false;
@@ -92,7 +116,6 @@ export default function RemittancesPage() {
         ...invoice,
         due_date: invoice.due_date_local || invoice.due_date,
       })));
-      setCollectorSummary(response.data?.summary || {});
       setUnremitted(Number(response.data?.unremitted_amount || 0));
     } else setRemittances(response.data?.data || []);
   };
@@ -186,6 +209,9 @@ export default function RemittancesPage() {
 
   const recordPayment = async () => {
     if (!paymentInvoice || paymentMethod === 'mobile_money') return;
+    if (!online && paymentMethod !== 'cash') {
+      return window.alert('Bank and check payments require an internet connection. Cash collection remains available offline.');
+    }
     const amount = Number(paymentAmount);
     const collectibleBalance = Number(paymentInvoice.customer_outstanding || paymentInvoice.balance);
     if (!Number.isFinite(amount) || amount <= 0 || amount > collectibleBalance) return window.alert(`Enter an amount up to ${peso(collectibleBalance)}.`);
@@ -198,9 +224,16 @@ export default function RemittancesPage() {
       const paymentPath = paymentContext === 'smart_planner'
         ? `/collector/plans/invoices/${paymentInvoice.id}/collect`
         : `/collector/invoices/${paymentInvoice.id}/collect`;
+      // Cash submissions can be queued while offline. A stable client-side
+      // transaction ID makes replay idempotent if the connection drops after
+      // the server has already accepted the payment.
+      const transactionId = paymentMethod === 'cash'
+        ? `OFFLINE-CASH-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`}`
+        : undefined;
       const response = await api.post(paymentPath, {
         amount,
         payment_method: paymentMethod,
+        transaction_id: transactionId,
         reference: paymentMethod === 'bank_transfer' ? `${bankName} — ${reference.trim()}` : paymentMethod === 'check' ? `Check No. ${checkNumber.trim()}` : (reference.trim() || undefined),
         check_number: paymentMethod === 'check' ? checkNumber.trim() : undefined,
         payer_signature: paymentMethod === 'cash' ? signatureCanvas.current?.toDataURL('image/png') : undefined,
@@ -208,6 +241,8 @@ export default function RemittancesPage() {
         signature_signer_type: paymentMethod === 'cash' ? (familySigner ? 'family' : 'client') : undefined,
         signature_signer_name: paymentMethod === 'cash' && familySigner ? familySignerName.trim() : undefined,
       });
+      const queuedOffline = response.status === 202 || response.data?.status === 'queued_offline';
+      if (queuedOffline) window.alert('Cash payment saved on this device. It will sync automatically when the connection returns.');
       window.dispatchEvent(new CustomEvent('solarnet:collection-updated', { detail: { payment: response.data?.payment } }));
       closePayment();
       await load();
@@ -217,6 +252,7 @@ export default function RemittancesPage() {
 
   const startGcashCheckout = async () => {
     if (!paymentInvoice) return;
+    if (!online) return window.alert('GCash / PayMongo requires an internet connection. Cash collection remains available offline.');
     setBusy(true);
     try {
       const paymentPath = paymentContext === 'smart_planner'
@@ -232,6 +268,7 @@ export default function RemittancesPage() {
 
   const startQrPhPayment = async () => {
     if (!paymentInvoice) return;
+    if (!online) return window.alert('QR Ph / PayMongo requires an internet connection. Cash collection remains available offline.');
     setBusy(true);
     try {
       const paymentPath = paymentContext === 'smart_planner'

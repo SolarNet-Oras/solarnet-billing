@@ -12,6 +12,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick, title = 'Network Op
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [online, setOnline] = useState<boolean>(() => typeof navigator === 'undefined' || navigator.onLine);
   const userMenu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -26,6 +27,17 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick, title = 'Network Op
     return () => {
       document.removeEventListener('mousedown', closeMenu);
       document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleOnline = () => setOnline(true);
+    const handleOffline = () => setOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
     };
   }, []);
 
@@ -84,6 +96,11 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick, title = 'Network Op
                 user?.name?.charAt(0).toUpperCase() || 'U'
               )}
             </button>
+            <span
+              className={`pointer-events-none absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-card ${online ? 'bg-emerald-500' : 'bg-rose-500'}`}
+              title={online ? 'Online' : 'Offline — cached field work remains available'}
+              aria-label={online ? 'Online' : 'Offline'}
+            />
 
             <div
               className={`absolute right-0 mt-2 w-52 origin-top-right rounded-lg border border-border bg-card p-1 shadow-xl transition ${

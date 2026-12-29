@@ -178,7 +178,7 @@ const LoginPage: React.FC = () => {
               />
               <span>
                 <span className="block font-medium">Remember sign-in and enable offline access</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">After one successful online sign-in, collectors and technicians can reopen this app without internet. SolarNet never stores the password.</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">After one successful online sign-in, collectors and technicians can reopen this app without internet for up to 12 hours. SolarNet never stores the password.</span>
               </span>
             </label>
 

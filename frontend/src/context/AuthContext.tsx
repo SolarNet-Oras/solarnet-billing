@@ -86,6 +86,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       await refreshToken();
     } catch {
+      const remembered = loadOfflineSession();
+      if (remembered) tokenStorage.setToken(remembered.access_token);
       return;
     }
 
@@ -250,9 +252,41 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   useEffect(() => {
     const handleOnline = (): void => { void syncOfflineWork(); };
     window.addEventListener('online', handleOnline);
-    if (navigator.onLine && user) void syncOfflineWork();
-    return () => window.removeEventListener('online', handleOnline);
+    const retryInterval = user
+      ? window.setInterval(() => {
+        if (navigator.onLine && offlineQueueCount() > 0) void syncOfflineWork();
+      }, 60 * 1000)
+      : null;
+    if (navigator.onLine && user && offlineQueueCount() > 0) void syncOfflineWork();
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      if (retryInterval !== null) window.clearInterval(retryInterval);
+    };
   }, [syncOfflineWork, user]);
+
+  // Keep a remembered collector/technician session usable for a normal
+  // 12-hour field shift while online. The API JWT is shorter-lived, so renew
+  // it in the background only for users who opted into the offline session;
+  // administrators and other roles keep the existing session behavior.
+  useEffect(() => {
+    if (isTenantApp() || !user || !isOfflineEligibleUser(user) || !loadOfflineSession()) return;
+    const refreshRememberedSession = async (): Promise<void> => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (!tokenStorage.getToken()) return;
+      try {
+        const refreshedToken = await refreshToken();
+        saveOfflineSession(refreshedToken, user);
+      } catch {
+        // refreshToken clears the short-lived token on failure. Restore the
+        // remembered token so cached reads and queued cash work remain
+        // available offline; the next successful online login replaces it.
+        const remembered = loadOfflineSession();
+        if (remembered) tokenStorage.setToken(remembered.access_token);
+      }
+    };
+    const interval = window.setInterval(() => { void refreshRememberedSession(); }, 45 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [user]);
 
   const value: AuthContextType = {
     user,
