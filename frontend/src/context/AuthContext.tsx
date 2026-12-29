@@ -4,6 +4,17 @@ import type { User, LoginRequest, RegisterRequest } from '@/types/api';
 import { tokenStorage } from '@/lib/tokenStorage';
 import { logger } from '@/lib/logger';
 import saasTenantService, { SAAS_TENANT_TOKEN_KEY } from '@/services/saasTenantService';
+import api from '@/services/api';
+import { refreshToken } from '@/services/authService';
+import {
+  clearOfflineData,
+  flushOfflineQueue,
+  isLikelyOfflineError,
+  isOfflineEligibleUser,
+  loadOfflineSession,
+  saveOfflineSession,
+  type OfflineQueueItem,
+} from '@/lib/offlineSupport';
 
 const isTenantApp = (): boolean => typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'app.solarnetportal.com';
 const tenantAdminPermissions = ['view-customers','create-customers','edit-customers','view-invoices','create-invoices','edit-invoices','download-invoices','view-payments','create-payments','view-service-plans','create-service-plans','edit-service-plans','view-tickets','create-tickets','edit-tickets','assign-tickets','close-tickets','view-routers','create-routers','edit-routers','delete-routers','manage-routers','view-dhcp','sync-dhcp','manage-dhcp','view-reports','view-settings','edit-settings'];
@@ -48,6 +59,39 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
+  const restoreOfflineUser = useCallback((): User | null => {
+    const cached = loadOfflineSession();
+    if (!cached) return null;
+    tokenStorage.setToken(cached.access_token);
+    setUser(cached.user);
+    return cached.user;
+  }, []);
+
+  const syncOfflineWork = useCallback(async (): Promise<void> => {
+    if (isTenantApp() || typeof navigator === 'undefined' || !navigator.onLine) return;
+    if (!tokenStorage.getToken()) return;
+
+    // Refresh before replaying. This keeps a short-lived access token from
+    // leaving queued field work stranded after a long offline visit. If the
+    // refresh window has also expired, the queue remains safely on-device and
+    // the user can sign in online to replay it.
+    try {
+      await refreshToken();
+    } catch {
+      return;
+    }
+
+    await flushOfflineQueue(async (item: OfflineQueueItem) => {
+      await api.request({
+        method: item.method,
+        url: item.url,
+        params: item.params,
+        data: item.data,
+        headers: { 'X-SolarNet-Offline-Replay': 'true' },
+      });
+    });
+  }, []);
+
   /**
    * Fetch current user from API
    */
@@ -56,6 +100,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       const token = isTenantApp() ? sessionStorage.getItem(SAAS_TENANT_TOKEN_KEY) : tokenStorage.getToken();
       
       if (!token) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine && restoreOfflineUser()) {
+          setLoading(false);
+          return;
+        }
         setUser(null);
         setLoading(false);
         return;
@@ -77,6 +125,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       setUser(userData);
     } catch (error) {
       logger.error('Failed to fetch user', error);
+      if (isLikelyOfflineError(error) && restoreOfflineUser()) {
+        setLoading(false);
+        return;
+      }
       setUser(null);
       if (isTenantApp()) saasTenantService.logout(); else tokenStorage.clearAll();
     } finally {
@@ -97,8 +149,26 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const login = useCallback(async (credentials: LoginRequest): Promise<User> => {
     setLoading(true);
     try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const cached = loadOfflineSession();
+        if (cached && cached.user.email.toLowerCase() === credentials.email.trim().toLowerCase()) {
+          tokenStorage.setToken(cached.access_token);
+          setUser(cached.user);
+          return cached.user;
+        }
+        throw new Error('Offline sign-in is available only on a device that has completed an online collector or technician sign-in.');
+      }
       const response = await loginService(credentials);
       setUser(response.user);
+      const previousOfflineSession = loadOfflineSession();
+      if (credentials.remember && isOfflineEligibleUser(response.user)) {
+        if (previousOfflineSession && previousOfflineSession.user.id !== response.user.id) clearOfflineData();
+        saveOfflineSession(response.access_token, response.user);
+      } else {
+        // Do not leave a previous collector/technician session available when
+        // this sign-in did not explicitly opt into offline access.
+        clearOfflineData();
+      }
       return response.user;
     } catch (error) {
       throw error;
@@ -130,6 +200,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       if (isTenantApp()) saasTenantService.logout(); else await logoutService();
       setUser(null);
+      clearOfflineData();
       if (isTenantApp()) window.location.href = '/';
     } catch (error) {
       logger.error('Logout error', error);
@@ -145,6 +216,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const refreshUser = useCallback(async (): Promise<void> => {
     await fetchUser();
   }, [fetchUser]);
+
+  useEffect(() => {
+    const handleOnline = (): void => { void syncOfflineWork(); };
+    window.addEventListener('online', handleOnline);
+    if (navigator.onLine && user) void syncOfflineWork();
+    return () => window.removeEventListener('online', handleOnline);
+  }, [syncOfflineWork, user]);
 
   const value: AuthContextType = {
     user,

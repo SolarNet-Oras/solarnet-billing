@@ -1,4 +1,4 @@
-const CACHE_NAME = 'solarnet-application-shell-v17-compatible-refresh';
+const CACHE_NAME = 'solarnet-application-shell-v18-offline-field-work';
 const OFFICIAL_NOTIFICATION_ICON = '/solarnet-company-logo-192.png?v=20261015-official';
 const APP_SHELL = [
   '/',
@@ -37,12 +37,17 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    fetch(request).catch(() => caches.match(request).then((cached) => cached || caches.match(
+    caches.match(request).then((cached) => fetch(request).then((response) => {
+      if (response.ok) {
+        event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone())));
+      }
+      return response;
+    }).catch(() => cached || caches.match(
       url.pathname.startsWith('/customer/')
         ? '/customer/login'
         : url.pathname.startsWith('/attendance-app/')
           ? '/attendance-app/'
-          : '/login',
+          : '/',
     ))),
   );
 });

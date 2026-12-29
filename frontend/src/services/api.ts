@@ -17,6 +17,13 @@ import { HTTP_STATUS } from '@/lib/constants';
 import type { ApiResponse, ApiError } from '@/types/api';
 import { announceLiveDataChange } from '@/hooks/useLiveDataRefresh';
 import { SAAS_TENANT_TOKEN_KEY } from '@/services/saasTenantService';
+import {
+  cacheApiResponse,
+  cachedApiResponse,
+  enqueueOfflineRequest,
+  isLikelyOfflineError,
+  queuedResponse,
+} from '@/lib/offlineSupport';
 
 type ActionRequestConfig = InternalAxiosRequestConfig & {
   _solarnetActionButton?: HTMLButtonElement;
@@ -146,11 +153,12 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response: AxiosResponse): AxiosResponse => {
     finishButtonProgress(response.config as ActionRequestConfig);
+    cacheApiResponse(response.config, response.data);
     const method=(response.config.method || 'get').toLowerCase();
     if (!['get','head','options'].includes(method)) announceLiveDataChange();
     return response;
   },
-  async (error: unknown): Promise<never> => {
+  async (error: unknown): Promise<AxiosResponse | never> => {
     if (!axios.isAxiosError(error)) {
       return Promise.reject(error);
     }
@@ -158,6 +166,17 @@ api.interceptors.response.use(
     finishButtonProgress(error.config as ActionRequestConfig | undefined);
 
     const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean };
+
+    // A collector or technician can continue reading the last synchronized
+    // workspace while temporarily offline. Only explicitly safe JSON actions
+    // are queued; credentials, payments hosted by providers, uploads, and
+    // administrator mutations are never stored by this fallback.
+    if (originalRequest && isLikelyOfflineError(error)) {
+      const cached = cachedApiResponse(originalRequest);
+      if (cached) return Promise.resolve(cached);
+      const queued = enqueueOfflineRequest(originalRequest);
+      if (queued) return Promise.resolve(queuedResponse(originalRequest, queued));
+    }
 
     // Handle 401 Unauthorized - User session expired
     if (error.response?.status === HTTP_STATUS.UNAUTHORIZED) {

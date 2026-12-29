@@ -23,6 +23,7 @@ const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(false);
   const [rememberSignIn, setRememberSignIn] = useState<boolean>(false);
   const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [online, setOnline] = useState<boolean>(() => typeof navigator === 'undefined' || navigator.onLine);
 
   useEffect(() => {
     void customerPortalService.getBranding().then(setBranding).catch(() => undefined);
@@ -31,6 +32,14 @@ const LoginPage: React.FC = () => {
       setFormData((current) => ({ ...current, email: rememberedEmail }));
       setRememberSignIn(true);
     }
+    const handleOnline = () => setOnline(true);
+    const handleOffline = () => setOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
@@ -47,7 +56,7 @@ const LoginPage: React.FC = () => {
     setLoading(true);
 
     try {
-      const signedInUser = await login(formData);
+      const signedInUser = await login({ ...formData, remember: rememberSignIn });
       if (rememberSignIn) window.localStorage.setItem(REMEMBERED_STAFF_EMAIL_KEY, formData.email.trim().toLowerCase());
       else window.localStorage.removeItem(REMEMBERED_STAFF_EMAIL_KEY);
       const isCollector = signedInUser.role === 'collector' || signedInUser.roles?.some((role) => typeof role === 'string' ? role === 'collector' : role.name === 'collector');
@@ -85,6 +94,11 @@ const LoginPage: React.FC = () => {
             {error && (
               <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-4">
                 <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+              </div>
+            )}
+            {!online && (
+              <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                Offline. Collectors and technicians can sign in here only after this device has completed a successful online sign-in.
               </div>
             )}
 
@@ -144,8 +158,8 @@ const LoginPage: React.FC = () => {
                 className="mt-0.5 h-4 w-4 rounded border-input accent-primary"
               />
               <span>
-                <span className="block font-medium">Remember sign-in details on this device</span>
-                <span className="mt-0.5 block text-xs text-muted-foreground">SolarNet remembers your email. Your browser or device password manager securely handles the password.</span>
+                <span className="block font-medium">Remember sign-in and enable offline access</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">After one successful online sign-in, collectors and technicians can reopen this app without internet. SolarNet never stores the password.</span>
               </span>
             </label>
 
