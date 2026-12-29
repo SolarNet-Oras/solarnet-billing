@@ -222,13 +222,11 @@ class DashboardController extends Controller
         $totalPaid = (float) ($invoiceTotals->paid_total ?? 0);
         $partialPaid = (float) ($invoiceTotals->partial_paid_total ?? 0);
         $collectible = (float) ($invoiceTotals->collectible_total ?? 0);
-        // Keep disconnected balances visible for review, but do not mix them
-        // into the normal operating collectible total. The previous-month
-        // comparison follows the same rule so it never treats disconnected
-        // accounts as active collection work.
+        // Keep every outstanding disconnected balance visible in its own
+        // historical card. This intentionally spans all invoice periods and
+        // never mixes disconnected accounts into active collection work.
         $disconnectedCollectible = (float) Invoice::query()
             ->whereHas('customer', fn ($query) => $query->where('status', 'expired'))
-            ->whereBetween('issue_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->whereNotIn('status', ['draft', 'cancelled'])
             ->where('balance', '>', 0)
             ->sum('balance');
