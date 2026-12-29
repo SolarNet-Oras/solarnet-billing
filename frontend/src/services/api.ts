@@ -16,7 +16,7 @@ import { tokenStorage } from '@/lib/tokenStorage';
 import { HTTP_STATUS } from '@/lib/constants';
 import type { ApiResponse, ApiError } from '@/types/api';
 import { announceLiveDataChange } from '@/hooks/useLiveDataRefresh';
-import { SAAS_TENANT_TOKEN_KEY } from '@/services/saasTenantService';
+import saasTenantService from '@/services/saasTenantService';
 import {
   cacheApiResponse,
   cachedApiResponse,
@@ -125,7 +125,7 @@ api.interceptors.request.use(
     const isTenantApp = typeof window !== 'undefined' && window.location.hostname.toLowerCase() === 'app.solarnetportal.com';
     const token = isCustomerPortal
       ? localStorage.getItem('customer_token')
-      : isTenantApp ? sessionStorage.getItem(SAAS_TENANT_TOKEN_KEY) : tokenStorage.getToken();
+      : isTenantApp ? saasTenantService.getToken() : tokenStorage.getToken();
     
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -196,7 +196,7 @@ api.interceptors.response.use(
       }
 
       if (isTenantApp) {
-        sessionStorage.removeItem(SAAS_TENANT_TOKEN_KEY);
+        saasTenantService.logout();
         if (window.location.pathname !== '/') window.location.href = '/';
         return Promise.reject(error);
       }

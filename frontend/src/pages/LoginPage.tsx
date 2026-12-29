@@ -6,13 +6,16 @@ import FiberOpticBackground from '@/components/FiberOpticBackground';
 import { Eye, EyeOff } from 'lucide-react';
 
 const REMEMBERED_STAFF_EMAIL_KEY = 'solarnet-remembered-staff-email';
+const isInstalledStaffApp = (): boolean => typeof window !== 'undefined'
+  && (window.matchMedia('(display-mode: standalone)').matches
+    || (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
 
 const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const attendanceLogin = location.pathname.startsWith('/attendance-app/');
   const billingLogin = window.location.hostname.toLowerCase() === 'billing.solarnetportal.com';
-  const { login } = useAuth();
+  const { login, user: authenticatedUser, loading: authLoading } = useAuth();
   const [branding, setBranding] = useState({ name: 'Solarnet Internet', logo_url: '' });
   
   const [formData, setFormData] = useState({
@@ -21,7 +24,10 @@ const LoginPage: React.FC = () => {
   });
   const [error, setError] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
-  const [rememberSignIn, setRememberSignIn] = useState<boolean>(false);
+  // An installed phone app needs a durable session: Android/iOS may create a
+  // fresh sessionStorage container each time the PWA is opened. The checkbox
+  // remains visible so the user can turn this off on shared devices.
+  const [rememberSignIn, setRememberSignIn] = useState<boolean>(() => isInstalledStaffApp());
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [online, setOnline] = useState<boolean>(() => typeof navigator === 'undefined' || navigator.onLine);
 
@@ -41,6 +47,19 @@ const LoginPage: React.FC = () => {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (attendanceLogin || authLoading || !authenticatedUser) return;
+    const isCollector = authenticatedUser.role === 'collector'
+      || authenticatedUser.roles?.some((role) => typeof role === 'string' ? role === 'collector' : role.name === 'collector');
+    const requestedReturn = (location.state as { returnTo?: unknown } | null)?.returnTo;
+    const safeReturn = typeof requestedReturn === 'string'
+      && requestedReturn.startsWith('/')
+      && !requestedReturn.startsWith('//')
+      ? requestedReturn
+      : null;
+    navigate(safeReturn || (isCollector ? '/remittances' : '/dashboard'), { replace: true });
+  }, [attendanceLogin, authLoading, authenticatedUser, location.state, navigate]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     setFormData({

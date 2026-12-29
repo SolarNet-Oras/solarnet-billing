@@ -20,12 +20,12 @@ import TenantSubscriptionPage from '@/pages/TenantSubscriptionPage';
 import { NetworkDevicesPage } from '@/pages/NetworkDevicesPage';
 import SmsAdvisoryPage from '@/pages/SmsAdvisoryPage';
 import UnregisteredLeasesPage from '@/pages/UnregisteredLeasesPage';
-import { SAAS_TENANT_TOKEN_KEY } from '@/services/saasTenantService';
+import saasTenantService from '@/services/saasTenantService';
 
 const protect = (page: ReactNode): React.JSX.Element => <ProtectedRoute>{page}</ProtectedRoute>;
 
 export default function TenantWorkspaceRoutes(): React.JSX.Element {
-  const signedIn = Boolean(sessionStorage.getItem(SAAS_TENANT_TOKEN_KEY));
+  const signedIn = Boolean(saasTenantService.getToken());
   return <Routes>
     <Route path="/" element={signedIn ? <Navigate to="/dashboard" replace /> : <SaasAppPage />} />
     <Route path="/verify-application" element={<SaasAppPage />} />

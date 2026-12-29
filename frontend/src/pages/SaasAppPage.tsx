@@ -1,11 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Building2, CheckCircle2, Eye, EyeOff, X } from 'lucide-react';
 import FiberOpticBackground from '@/components/FiberOpticBackground';
-import service, { saasError, type TenantPlan } from '@/services/saasTenantService';
+import service, { isTenantMobileOfflineEligibleRole, saasError, type TenantPlan } from '@/services/saasTenantService';
 
 const field = 'w-full rounded-md border border-input bg-background px-4 py-2 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary';
 const REMEMBERED_TENANT_ID_KEY = 'solarnet-saas-remembered-tenant-id';
 const REMEMBERED_TENANT_EMAIL_KEY = 'solarnet-saas-remembered-email';
+const isInstalledTenantApp = (): boolean => typeof window !== 'undefined'
+  && (window.matchMedia('(display-mode: standalone)').matches
+    || (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
 
 export default function SaasAppPage(): React.JSX.Element {
   const query = new URLSearchParams(location.search);
@@ -17,7 +20,7 @@ export default function SaasAppPage(): React.JSX.Element {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [login, setLogin] = useState({ tenant: '', email: '', password: '' });
-  const [rememberSignIn, setRememberSignIn] = useState(false);
+  const [rememberSignIn, setRememberSignIn] = useState(() => isInstalledTenantApp());
   const [showPassword, setShowPassword] = useState(false);
   const [recovery, setRecovery] = useState({ tenant: query.get('tenant') || '', email: query.get('email') || '', password: '', password_confirmation: '' });
   const [staff, setStaff] = useState({ tenant: '', name: '', email: '', phone: '', requested_role: 'tenant_staff_admin', password: '', password_confirmation: '' });
@@ -53,8 +56,8 @@ export default function SaasAppPage(): React.JSX.Element {
   async function signIn(event: FormEvent): Promise<void> {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      const result = await service.login(login.tenant, login.email, login.password);
-      if (rememberSignIn) {
+      const result = await service.login(login.tenant, login.email, login.password, rememberSignIn);
+      if (rememberSignIn && isTenantMobileOfflineEligibleRole(result.membership?.membership_role)) {
         window.localStorage.setItem(REMEMBERED_TENANT_ID_KEY, login.tenant.trim().toLowerCase());
         window.localStorage.setItem(REMEMBERED_TENANT_EMAIL_KEY, login.email.trim().toLowerCase());
       } else {

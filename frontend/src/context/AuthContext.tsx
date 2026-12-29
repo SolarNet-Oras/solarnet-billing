@@ -3,7 +3,7 @@ import { getCurrentUser, login as loginService, logout as logoutService, registe
 import type { User, LoginRequest, RegisterRequest } from '@/types/api';
 import { tokenStorage } from '@/lib/tokenStorage';
 import { logger } from '@/lib/logger';
-import saasTenantService, { SAAS_TENANT_TOKEN_KEY } from '@/services/saasTenantService';
+import saasTenantService from '@/services/saasTenantService';
 import api from '@/services/api';
 import { refreshToken } from '@/services/authService';
 import {
@@ -97,7 +97,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    */
   const fetchUser = useCallback(async (): Promise<void> => {
     try {
-      const token = isTenantApp() ? sessionStorage.getItem(SAAS_TENANT_TOKEN_KEY) : tokenStorage.getToken();
+      const rememberedSession = !isTenantApp() ? loadOfflineSession() : null;
+      const token = isTenantApp() ? saasTenantService.getToken() : tokenStorage.getToken() || rememberedSession?.access_token || null;
       
       if (!token) {
         if (typeof navigator !== 'undefined' && !navigator.onLine && restoreOfflineUser()) {
@@ -108,6 +109,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         setLoading(false);
         return;
       }
+
+      // A remembered collector/technician session is kept in localStorage so
+      // an installed phone/PWA can reopen after its sessionStorage container
+      // is recreated. Restore it before calling /auth/me while online too.
+      if (!isTenantApp() && !tokenStorage.getToken()) tokenStorage.setToken(token);
 
       const userData = isTenantApp()
         ? await saasTenantService.me().then((result) => {
@@ -129,8 +135,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         setLoading(false);
         return;
       }
+
       setUser(null);
-      if (isTenantApp()) saasTenantService.logout(); else tokenStorage.clearAll();
+      if (isTenantApp()) saasTenantService.logout(); else { tokenStorage.clearAll(); clearOfflineData(); }
     } finally {
       setLoading(false);
     }
