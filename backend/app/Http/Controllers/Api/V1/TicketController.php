@@ -19,7 +19,7 @@ class TicketController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = Ticket::with(['customer.servicePlan', 'customer.referralSource.referrer:id,full_name,account_number', 'referral.referrer:id,full_name,account_number', 'referral.cashPayer:id,name', 'router:id,name,location', 'smsAdvisoryCampaign:id,status,recipient_count,sent_count,failed_count,skipped_count', 'assignedTechnician', 'comments', 'histories.user']);
+        $query = Ticket::with(['customer.servicePlan', 'customer.referralSource.referrer:id,full_name,account_number', 'referral.referrer:id,full_name,account_number', 'referral.cashPayer:id,name', 'router:id,name,location', 'smsAdvisoryCampaign:id,status,recipient_count,sent_count,failed_count,skipped_count', 'assignedTechnician', 'views.user:id,name,profile_photo_path', 'comments', 'histories.user']);
         if ($request->filled('status')) $query->where('workflow_status', $request->status);
         if ($request->filled('ticket_type')) $query->where('ticket_type', $request->ticket_type);
         if ($request->filled('priority')) $query->where('priority', $request->priority);
@@ -56,6 +56,17 @@ class TicketController extends Controller
         });
         $tickets->getCollection()->each(function (Ticket $ticket) use ($seenTicketIds): void {
             $ticket->setAttribute('seen_by_current_user', in_array($ticket->id, $seenTicketIds, true));
+            $ticket->setAttribute('seen_by', $ticket->views
+                ->sortByDesc('seen_at')
+                ->map(fn (TicketView $view): array => [
+                    'id' => $view->user?->id,
+                    'name' => $view->user?->name,
+                    'profile_photo_url' => $view->user?->profile_photo_url,
+                    'seen_at' => $view->seen_at?->toIso8601String(),
+                ])
+                ->filter(fn (array $viewer): bool => filled($viewer['id']))
+                ->values()
+                ->all());
         });
 
         return response()->json($tickets);
@@ -63,7 +74,7 @@ class TicketController extends Controller
 
     public function show(Request $request, string $id): JsonResponse
     {
-        $ticket = Ticket::with(['customer.servicePlan', 'customer.referralSource.referrer:id,full_name,account_number', 'referral.referrer:id,full_name,account_number', 'referral.cashPayer:id,name', 'router:id,name,location', 'smsAdvisoryCampaign', 'assignedTechnician', 'comments.user', 'comments.customer', 'histories.user'])->findOrFail($id);
+        $ticket = Ticket::with(['customer.servicePlan', 'customer.referralSource.referrer:id,full_name,account_number', 'referral.referrer:id,full_name,account_number', 'referral.cashPayer:id,name', 'router:id,name,location', 'smsAdvisoryCampaign', 'assignedTechnician', 'views.user:id,name,profile_photo_path', 'comments.user', 'comments.customer', 'histories.user'])->findOrFail($id);
         $ticket->setAttribute('client_notes', $ticket->customer?->notes);
         if ($ticket->ticket_type === 'installation' && $ticket->workflow_status === 'waiting_admin_approval') {
             $ticket->setAttribute('installation_validation', $this->workflow->installationValidation($ticket));
@@ -72,6 +83,17 @@ class TicketController extends Controller
             ->where('ticket_id', $ticket->id)
             ->where('user_id', $request->user()->id)
             ->exists());
+        $ticket->setAttribute('seen_by', $ticket->views
+            ->sortByDesc('seen_at')
+            ->map(fn (TicketView $view): array => [
+                'id' => $view->user?->id,
+                'name' => $view->user?->name,
+                'profile_photo_url' => $view->user?->profile_photo_url,
+                'seen_at' => $view->seen_at?->toIso8601String(),
+            ])
+            ->filter(fn (array $viewer): bool => filled($viewer['id']))
+            ->values()
+            ->all());
         return response()->json($ticket);
     }
 

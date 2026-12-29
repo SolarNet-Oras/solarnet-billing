@@ -319,6 +319,12 @@ export interface Ticket {
   assignedTo?: User;
   assigned_technician?: User;
   seen_by_current_user?: boolean;
+  seen_by?: Array<{
+    id: string;
+    name: string;
+    profile_photo_url?: string | null;
+    seen_at?: string | null;
+  }>;
   subject: string;
   description: string;
   status: 'open' | 'in_progress' | 'resolved' | 'closed';

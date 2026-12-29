@@ -35,6 +35,7 @@ class DashboardController extends Controller
             'referral:id,referrer_customer_id,prospect_name,phone,email,address,status,reward_choice,reward_amount',
             'referral.referrer:id,full_name,account_number',
             'assignedTechnician:id,name,email,profile_photo_path',
+            'views.user:id,name,profile_photo_path',
             'histories.user:id,name,email',
         ])
             ->where(function ($query) use ($technicianId) {
@@ -68,6 +69,17 @@ class DashboardController extends Controller
             ->all();
         $tickets->each(function (Ticket $ticket) use ($seenTicketIds): void {
             $ticket->setAttribute('seen_by_current_user', in_array($ticket->id, $seenTicketIds, true));
+            $ticket->setAttribute('seen_by', $ticket->views
+                ->sortByDesc('seen_at')
+                ->map(fn (TicketView $view): array => [
+                    'id' => $view->user?->id,
+                    'name' => $view->user?->name,
+                    'profile_photo_url' => $view->user?->profile_photo_url,
+                    'seen_at' => $view->seen_at?->toIso8601String(),
+                ])
+                ->filter(fn (array $viewer): bool => filled($viewer['id']))
+                ->values()
+                ->all());
         });
 
         $servicePlans = ServicePlan::query()

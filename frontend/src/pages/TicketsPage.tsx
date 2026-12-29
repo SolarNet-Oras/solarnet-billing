@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Plus,
   Search,
@@ -92,6 +92,38 @@ const TechnicianAvatar: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   );
 };
 
+const SeenByAvatars: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
+  const viewers = ticket.seen_by || [];
+  if (!viewers.length) return null;
+
+  return (
+    <span
+      className="inline-flex items-center gap-1"
+      title={`Seen by ${viewers.map((viewer) => viewer.name).join(', ')}`}
+      aria-label={`Seen by ${viewers.map((viewer) => viewer.name).join(', ')}`}
+    >
+      <span className="text-[10px] font-medium text-gray-500">Seen</span>
+      <span className="inline-flex -space-x-1">
+        {viewers.slice(0, 4).map((viewer) => {
+          const initials = viewer.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
+          return (
+            <span
+              key={viewer.id}
+              className="solar-profile-avatar inline-grid h-6 w-6 aspect-square place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 text-[9px] font-bold text-blue-800 shadow-sm"
+              title={`${viewer.name}${viewer.seen_at ? ` · ${new Date(viewer.seen_at).toLocaleString('en-PH')}` : ''}`}
+            >
+              {viewer.profile_photo_url
+                ? <img src={viewer.profile_photo_url} alt="" className="solar-profile-avatar-image h-full w-full aspect-square rounded-full object-cover" />
+                : initials}
+            </span>
+          );
+        })}
+      </span>
+      {viewers.length > 4 && <span className="text-[10px] text-gray-500">+{viewers.length - 4}</span>}
+    </span>
+  );
+};
+
 const ticketCategoryLabel = (ticket: Ticket): string => {
   if (ticket.referral) return 'Installation application';
   if (ticket.ticket_type === 'installation') return 'Installation application';
@@ -113,6 +145,7 @@ const TicketsPage: React.FC = () => {
     || roleNames.some((role) => ['super_admin', 'admin', 'office_admin', 'technician', 'noc'].includes(String(role)))
     || false;
   const canPayReferralCash = roleNames.some((role) => ['super_admin', 'admin', 'cashier', 'office_admin'].includes(String(role)));
+  const isTechnician = roleNames.some((role) => String(role) === 'technician');
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [installationApprovals, setInstallationApprovals] = useState<Ticket[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -135,6 +168,7 @@ const TicketsPage: React.FC = () => {
   const [referralPayoutReference, setReferralPayoutReference] = useState('');
   const [referralCashCounts, setReferralCashCounts] = useState<Record<string, number>>({});
   const [referralPayoutBusy, setReferralPayoutBusy] = useState(false);
+  const markingSeen = useRef(new Set<string>());
 
   const referralCashTotal = useMemo(() => referralCashDenominations.reduce(
     (sum, item) => sum + item.denomination * (referralCashCounts[item.key] || 0),
@@ -309,6 +343,47 @@ const TicketsPage: React.FC = () => {
       console.error('Error updating status:', error);
     }
   };
+
+  const markTicketSeen = useCallback(async (ticket: Ticket): Promise<void> => {
+    if (!isTechnician || ticket.seen_by_current_user || markingSeen.current.has(ticket.id)) return;
+    markingSeen.current.add(ticket.id);
+    try {
+      await api.post(`/tickets/${ticket.id}/seen`);
+      const viewer = user
+        ? {
+          id: user.id,
+          name: user.name,
+          profile_photo_url: user.profile_photo_url || null,
+          seen_at: new Date().toISOString(),
+        }
+        : null;
+      const applySeen = (current: Ticket[]): Ticket[] => current.map((row) => row.id === ticket.id
+        ? {
+          ...row,
+          seen_by_current_user: true,
+          seen_by: viewer
+            ? [...(row.seen_by || []).filter((item) => item.id !== viewer.id), viewer]
+            : row.seen_by,
+        }
+        : row);
+      setTickets(applySeen);
+      setInstallationApprovals(applySeen);
+      setSelectedTicket((current) => current?.id === ticket.id ? applySeen([current])[0] : current);
+    } catch {
+      // A temporary network failure should not block the ticket list; a later refresh retries.
+      markingSeen.current.delete(ticket.id);
+    }
+  }, [isTechnician, user]);
+
+  useEffect(() => {
+    if (!isTechnician) return;
+    const visibleTickets = Array.from(new Map(
+      [...tickets, ...installationApprovals].map((ticket) => [ticket.id, ticket]),
+    ).values());
+    visibleTickets.filter((ticket) => !ticket.seen_by_current_user).forEach((ticket) => {
+      void markTicketSeen(ticket);
+    });
+  }, [installationApprovals, isTechnician, markTicketSeen, tickets]);
 
   const captureInstallationLocation = (): void => {
     if (!navigator.geolocation) {
@@ -716,6 +791,7 @@ const TicketsPage: React.FC = () => {
                       <div className="flex items-center gap-2">
                         {getStatusBadge(ticket.workflow_status || ticket.status)}
                         <TechnicianAvatar ticket={ticket} />
+                        <SeenByAvatars ticket={ticket} />
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -1024,6 +1100,12 @@ const TicketsPage: React.FC = () => {
                     <div>
                       <p className="text-sm text-gray-600">Assigned To</p>
                       <p className="font-medium">{selectedTicket.assigned_technician?.name || 'Unassigned'}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-gray-600">Seen by</p>
+                      {selectedTicket.seen_by?.length
+                        ? <SeenByAvatars ticket={selectedTicket} />
+                        : <p className="font-medium text-gray-500">Not yet viewed</p>}
                     </div>
                   </div>
 
