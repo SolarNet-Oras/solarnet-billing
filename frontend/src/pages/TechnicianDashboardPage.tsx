@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, ClipboardList, MapPin, Navigation, Search, UserPlus, Wrench } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
@@ -36,7 +36,7 @@ type Ticket = {
   category: string;
   priority: string;
   assigned_to?: string | null;
-  assigned_technician?: { id: string; name: string } | null;
+  assigned_technician?: { id: string; name: string; profile_photo_url?: string | null } | null;
   referral?: {
     prospect_name: string;
     phone: string;
@@ -55,6 +55,7 @@ type Ticket = {
   created_at: string;
   updated_at: string;
   histories?: TicketHistory[];
+  seen_by_current_user?: boolean;
 };
 
 type Monitor = {
@@ -135,6 +136,30 @@ const rate = (value: number | null) => value === null ? '—' : value >= 1_000_0
 const label = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const isCompletedTicket = (ticket: Ticket) => ['closed', 'registered'].includes(ticket.workflow_status);
 
+function TechnicianAvatar({ ticket }: { ticket: Ticket }) {
+  const technician = ticket.assigned_technician;
+  if (!technician) return null;
+
+  const initials = technician.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
+
+  return (
+    <span
+      className="inline-grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-background bg-primary/10 text-[10px] font-bold text-primary ring-1 ring-primary/20"
+      title={`${technician.name}${ticket.seen_by_current_user ? ' · Seen by you' : ''}`}
+      aria-label={`Processed by ${technician.name}`}
+    >
+      {technician.profile_photo_url
+        ? <img src={technician.profile_photo_url} alt="" className="h-full w-full object-cover" />
+        : initials}
+    </span>
+  );
+}
+
 export default function TechnicianDashboardPage() {
   const [tab, setTab] = useState<'map' | 'traffic' | 'tickets' | 'application' | 'register'>('map');
   const [clients, setClients] = useState<Client[]>([]);
@@ -159,6 +184,7 @@ export default function TechnicianDashboardPage() {
   const [pendingRegistrations, setPendingRegistrations] = useState<PendingRegistration[]>([]);
   const [registrationLocationBusy, setRegistrationLocationBusy] = useState(false);
   const [registrationLocationMessage, setRegistrationLocationMessage] = useState('');
+  const seenTicketIds = useRef(new Set<string>());
 
   const loadWorkspace = useCallback(async (): Promise<void> => {
     const response = await api.get('/dashboard/technician', { headers: { 'Cache-Control': 'no-cache' } });
@@ -182,6 +208,20 @@ export default function TechnicianDashboardPage() {
   // Poll in the background without toggling page loading states or replacing
   // the active tab, filters, ticket forms, or selected client.
   useLiveDataRefresh(loadWorkspace, { intervalMs: 2_000 });
+
+  const markTicketSeen = useCallback(async (ticketId: string): Promise<void> => {
+    if (seenTicketIds.current.has(ticketId)) return;
+    seenTicketIds.current.add(ticketId);
+    try {
+      await api.post(`/tickets/${ticketId}/seen`);
+      setTickets((current) => current.map((ticket) => ticket.id === ticketId
+        ? { ...ticket, seen_by_current_user: true }
+        : ticket));
+    } catch {
+      // Keep the field workspace usable offline; retry the next time the ticket list is shown.
+      seenTicketIds.current.delete(ticketId);
+    }
+  }, []);
 
   useEffect(() => {
     if (tab !== 'traffic') return;
@@ -223,10 +263,18 @@ export default function TechnicianDashboardPage() {
     });
   }, [tickets, ticketFilter, ticketQuery]);
 
+  useEffect(() => {
+    if (tab !== 'tickets') return;
+    [...visibleTickets, ...completedTickets].forEach((ticket) => {
+      void markTicketSeen(ticket.id);
+    });
+  }, [completedTickets, markTicketSeen, tab, visibleTickets]);
+
   const mapUrl = selected ? `https://www.google.com/maps?q=${selected.gps_coordinates.latitude},${selected.gps_coordinates.longitude}&output=embed` : '';
   const directions = selected ? `https://www.google.com/maps/dir/?api=1&destination=${selected.gps_coordinates.latitude},${selected.gps_coordinates.longitude}` : '#';
 
   const runTicketAction = async (ticket: Ticket, endpoint: string, payload: Record<string, unknown> = {}, success = 'Ticket updated.'): Promise<void> => {
+    await markTicketSeen(ticket.id);
     setTicketBusy(ticket.id);
     setError('');
     setNotice('');
@@ -339,7 +387,7 @@ export default function TechnicianDashboardPage() {
         const repairForm = repairForms[ticket.id] || emptyRepairForm;
         const busy = ticketBusy === ticket.id;
         return <article key={ticket.id} className="rounded-2xl border bg-card p-5 shadow-sm">
-          <div className="flex flex-col justify-between gap-3 md:flex-row"><div><div className="flex flex-wrap items-center gap-2"><p className="text-xs font-bold text-primary">{ticket.ticket_number}</p><span className="rounded-full bg-muted px-2 py-1 text-[11px] font-semibold">{ticket.referral ? 'INSTALLATION APPLICATION' : ticket.ticket_type === 'installation' ? 'NEW INSTALLATION' : ticket.ticket_type.toUpperCase()}</span><span className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary">{label(ticket.workflow_status)}</span></div><h2 className="mt-2 font-semibold">{ticket.subject}</h2></div><div className="text-xs text-muted-foreground md:text-right"><p>Created {new Date(ticket.created_at).toLocaleString('en-PH')}</p><p>Updated {new Date(ticket.updated_at).toLocaleString('en-PH')}</p></div></div>
+          <div className="flex flex-col justify-between gap-3 md:flex-row"><div><div className="flex flex-wrap items-center gap-2"><p className="text-xs font-bold text-primary">{ticket.ticket_number}</p><span className="rounded-full bg-muted px-2 py-1 text-[11px] font-semibold">{ticket.referral ? 'INSTALLATION APPLICATION' : ticket.ticket_type === 'installation' ? 'NEW INSTALLATION' : ticket.ticket_type.toUpperCase()}</span><span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary"><span>{label(ticket.workflow_status)}</span><TechnicianAvatar ticket={ticket} /></span>{ticket.seen_by_current_user && <span className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Seen</span>}</div><h2 className="mt-2 font-semibold">{ticket.subject}</h2></div><div className="text-xs text-muted-foreground md:text-right"><p>Created {new Date(ticket.created_at).toLocaleString('en-PH')}</p><p>Updated {new Date(ticket.updated_at).toLocaleString('en-PH')}</p></div></div>
           <p className="mt-3 text-sm text-muted-foreground">{ticket.description}</p>
           <div className="mt-4 grid gap-2 rounded-xl bg-muted/40 p-4 text-sm md:grid-cols-3"><p><strong>Client:</strong> {ticket.referral?.prospect_name || ticket.customer?.full_name || 'No client'}</p><p><strong>Address:</strong> {ticket.referral?.address || ticket.customer?.address || 'No address'}</p><p><strong>Priority:</strong> <span className="capitalize">{ticket.priority}</span></p><p><strong>Technician:</strong> {ticket.assigned_technician?.name || (ticket.referral ? 'Awaiting office assignment' : 'Available to claim')}</p><p><strong>Type:</strong> {ticket.referral ? 'Installation application' : label(ticket.ticket_type)}</p><p><strong>Status:</strong> {label(ticket.workflow_status)}</p></div>
 

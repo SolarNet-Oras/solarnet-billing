@@ -90,6 +90,7 @@ class Ticket extends Model
     }
 
     public function histories(): HasMany { return $this->hasMany(TicketHistory::class)->orderBy('created_at'); }
+    public function views(): HasMany { return $this->hasMany(TicketView::class); }
     public function approvedBy(): BelongsTo { return $this->belongsTo(User::class, 'approved_by'); }
     public function closedBy(): BelongsTo { return $this->belongsTo(User::class, 'closed_by'); }
 

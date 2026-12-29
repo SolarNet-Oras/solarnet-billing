@@ -68,6 +68,30 @@ const ReferralTag: React.FC<{ ticket: Ticket; compact?: boolean }> = ({ ticket, 
   );
 };
 
+const TechnicianAvatar: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
+  const technician = ticket.assigned_technician;
+  if (!technician) return null;
+
+  const initials = technician.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
+
+  return (
+    <span
+      className="inline-grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 text-[10px] font-bold text-blue-800 shadow-sm"
+      title={`Processed by ${technician.name}${ticket.seen_by_current_user ? ' · Seen by you' : ''}`}
+      aria-label={`Processed by ${technician.name}`}
+    >
+      {technician.profile_photo_url
+        ? <img src={technician.profile_photo_url} alt="" className="h-full w-full object-cover" />
+        : initials}
+    </span>
+  );
+};
+
 const ticketCategoryLabel = (ticket: Ticket): string => {
   if (ticket.referral) return 'Installation application';
   if (ticket.ticket_type === 'installation') return 'Installation application';
@@ -689,7 +713,10 @@ const TicketsPage: React.FC = () => {
                       {getPriorityBadge(ticket.priority)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      {getStatusBadge(ticket.workflow_status || ticket.status)}
+                      <div className="flex items-center gap-2">
+                        {getStatusBadge(ticket.workflow_status || ticket.status)}
+                        <TechnicianAvatar ticket={ticket} />
+                      </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                       {new Date(ticket.created_at).toLocaleDateString()}

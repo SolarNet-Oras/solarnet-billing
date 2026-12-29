@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\Router;
 use App\Models\ServicePlan;
 use App\Models\Ticket;
+use App\Models\TicketView;
 use App\Models\User;
 use App\Services\MikrotikService;
 use Illuminate\Http\JsonResponse;
@@ -33,7 +34,7 @@ class DashboardController extends Controller
             'customer.servicePlan:id,name,download_speed,upload_speed,price',
             'referral:id,referrer_customer_id,prospect_name,phone,email,address,status,reward_choice,reward_amount',
             'referral.referrer:id,full_name,account_number',
-            'assignedTechnician:id,name,email',
+            'assignedTechnician:id,name,email,profile_photo_path',
             'histories.user:id,name,email',
         ])
             ->where(function ($query) use ($technicianId) {
@@ -59,6 +60,14 @@ class DashboardController extends Controller
         $tickets->each(function (Ticket $ticket): void {
             // Keep signup notes available as a stable top-level field for field clients.
             $ticket->setAttribute('client_notes', $ticket->customer?->notes);
+        });
+        $seenTicketIds = TicketView::query()
+            ->where('user_id', $technicianId)
+            ->whereIn('ticket_id', $tickets->pluck('id'))
+            ->pluck('ticket_id')
+            ->all();
+        $tickets->each(function (Ticket $ticket) use ($seenTicketIds): void {
+            $ticket->setAttribute('seen_by_current_user', in_array($ticket->id, $seenTicketIds, true));
         });
 
         $servicePlans = ServicePlan::query()

@@ -318,6 +318,7 @@ export interface Ticket {
   client_notes?: string | null;
   assignedTo?: User;
   assigned_technician?: User;
+  seen_by_current_user?: boolean;
   subject: string;
   description: string;
   status: 'open' | 'in_progress' | 'resolved' | 'closed';

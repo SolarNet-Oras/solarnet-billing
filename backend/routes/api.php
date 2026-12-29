@@ -561,6 +561,7 @@ Route::prefix('v1')->group(function () {
             Route::get('tickets-statistics', [TicketController::class, 'statistics']);
             Route::get('tickets/{id}', [TicketController::class, 'show']);
         });
+        Route::post('tickets/{id}/seen', [TicketController::class, 'markSeen'])->middleware('role:technician');
         Route::post('tickets', [TicketController::class, 'store'])->middleware('permission:create-tickets');
         Route::put('tickets/{id}', [TicketController::class, 'update'])->middleware('permission:edit-tickets');
         Route::delete('tickets/{id}', [TicketController::class, 'destroy'])->middleware('permission:delete-tickets');

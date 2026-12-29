@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\Ticket;
+use App\Models\TicketView;
 use App\Services\TicketService;
 use App\Services\NetworkWorkTicketService;
 use App\Services\TicketWorkflowService;
@@ -42,24 +43,52 @@ class TicketController extends Controller
             });
         }
         $tickets = $query->latest()->paginate(min((int) $request->get('per_page', 15), 100));
+        $seenTicketIds = TicketView::query()
+            ->where('user_id', $request->user()->id)
+            ->whereIn('ticket_id', $tickets->getCollection()->pluck('id'))
+            ->pluck('ticket_id')
+            ->all();
         $tickets->getCollection()->each(function (Ticket $ticket): void {
             $ticket->setAttribute('client_notes', $ticket->customer?->notes);
             if ($ticket->ticket_type === 'installation' && $ticket->workflow_status === 'waiting_admin_approval') {
                 $ticket->setAttribute('installation_validation', $this->workflow->installationValidation($ticket));
             }
         });
+        $tickets->getCollection()->each(function (Ticket $ticket) use ($seenTicketIds): void {
+            $ticket->setAttribute('seen_by_current_user', in_array($ticket->id, $seenTicketIds, true));
+        });
 
         return response()->json($tickets);
     }
 
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $ticket = Ticket::with(['customer.servicePlan', 'customer.referralSource.referrer:id,full_name,account_number', 'referral.referrer:id,full_name,account_number', 'referral.cashPayer:id,name', 'router:id,name,location', 'smsAdvisoryCampaign', 'assignedTechnician', 'comments.user', 'comments.customer', 'histories.user'])->findOrFail($id);
         $ticket->setAttribute('client_notes', $ticket->customer?->notes);
         if ($ticket->ticket_type === 'installation' && $ticket->workflow_status === 'waiting_admin_approval') {
             $ticket->setAttribute('installation_validation', $this->workflow->installationValidation($ticket));
         }
+        $ticket->setAttribute('seen_by_current_user', TicketView::query()
+            ->where('ticket_id', $ticket->id)
+            ->where('user_id', $request->user()->id)
+            ->exists());
         return response()->json($ticket);
+    }
+
+    public function markSeen(Request $request, string $id): JsonResponse
+    {
+        $ticket = Ticket::findOrFail($id);
+        abort_unless($ticket->assigned_to === null || $ticket->assigned_to === $request->user()->id, 403, 'Only available or assigned tickets can be marked seen.');
+
+        $view = TicketView::updateOrCreate(
+            ['ticket_id' => $ticket->id, 'user_id' => $request->user()->id],
+            ['seen_at' => now()],
+        );
+
+        return response()->json([
+            'message' => 'Ticket marked as seen.',
+            'seen_at' => $view->seen_at?->toIso8601String(),
+        ]);
     }
 
     public function store(Request $request): JsonResponse
