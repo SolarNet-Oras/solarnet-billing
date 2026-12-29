@@ -11,6 +11,7 @@ import {
   flushOfflineQueue,
   isLikelyOfflineError,
   isOfflineEligibleUser,
+  offlineQueueCount,
   loadOfflineSession,
   saveOfflineSession,
   type OfflineQueueItem,
@@ -70,6 +71,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const syncOfflineWork = useCallback(async (): Promise<void> => {
     if (isTenantApp() || typeof navigator === 'undefined' || !navigator.onLine) return;
     if (!tokenStorage.getToken()) return;
+
+    // Do not refresh every newly issued login token. The old implementation
+    // ran this synchronizer whenever `user` changed, so a rejected refresh
+    // request could immediately clear the valid token returned by /auth/login
+    // and make every account appear unable to sign in. A refresh is needed
+    // only when there is queued work waiting to be replayed.
+    if (offlineQueueCount() === 0) return;
 
     // Refresh before replaying. This keeps a short-lived access token from
     // leaving queued field work stranded after a long offline visit. If the
@@ -174,7 +182,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           setUser(cached.user);
           return cached.user;
         }
-        throw new Error('Offline sign-in is available only on a device that has completed an online collector or technician sign-in.');
+        // `navigator.onLine` is only a browser hint and is frequently false
+        // in Android WebView/PWA shells that still have working HTTPS. Do not
+        // block a normal server login for every account based on that hint;
+        // only use the cached session when it matches this exact field user,
+        // then let the API request decide whether the network is reachable.
       }
       const response = await loginService(credentials);
       setUser(response.user);
