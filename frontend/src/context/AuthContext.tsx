@@ -269,7 +269,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         void (async () => {
           const remembered = !isTenantApp() ? loadOfflineSession() : null;
           if (remembered && !tokenStorage.getToken()) tokenStorage.setToken(remembered.access_token);
-          // Rotate a stale JWT before replaying queued cash work or refreshing
+          // Rotate a stale JWT before replaying queued collection work or refreshing
           // dashboard data. The helper is single-flight, so page requests that
           // reconnect at the same time share one refresh safely.
           if (remembered && isOfflineEligibleUser(remembered.user)) await refreshRememberedFieldToken();
@@ -306,7 +306,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         const refreshedToken = await refreshRememberedFieldToken();
         if (refreshedToken) saveOfflineSession(refreshedToken, user);
       } catch {
-        // Restore the remembered token so cached reads and queued cash work
+        // Restore the remembered token so cached reads and queued collection work
         // remain available; the next reconnect attempt retries silently.
         const remembered = loadOfflineSession();
         if (remembered) tokenStorage.setToken(remembered.access_token);

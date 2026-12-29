@@ -213,9 +213,6 @@ export default function RemittancesPage() {
 
   const recordPayment = async () => {
     if (!paymentInvoice || paymentMethod === 'mobile_money') return;
-    if (!online && paymentMethod !== 'cash') {
-      return window.alert('Bank and check payments require an internet connection. Cash collection remains available offline.');
-    }
     const amount = Number(paymentAmount);
     const collectibleBalance = Number(paymentInvoice.customer_outstanding || paymentInvoice.balance);
     if (!Number.isFinite(amount) || amount <= 0 || amount > collectibleBalance) return window.alert(`Enter an amount up to ${peso(collectibleBalance)}.`);
@@ -228,12 +225,11 @@ export default function RemittancesPage() {
       const paymentPath = paymentContext === 'smart_planner'
         ? `/collector/plans/invoices/${paymentInvoice.id}/collect`
         : `/collector/invoices/${paymentInvoice.id}/collect`;
-      // Cash submissions can be queued while offline. A stable client-side
-      // transaction ID makes replay idempotent if the connection drops after
-      // the server has already accepted the payment.
-      const transactionId = paymentMethod === 'cash'
-        ? `OFFLINE-CASH-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`}`
-        : undefined;
+      // Cash, bank, and check receipts all get a stable client-side
+      // transaction ID. If the connection drops after the server accepts the
+      // receipt, replaying the queued request is idempotent instead of
+      // creating a duplicate payment. PayMongo/GCash never reaches this path.
+      const transactionId = `COLLECTION-${paymentMethod.toUpperCase()}-${typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`}`;
       const response = await api.post(paymentPath, {
         amount,
         payment_method: paymentMethod,
@@ -246,7 +242,10 @@ export default function RemittancesPage() {
         signature_signer_name: paymentMethod === 'cash' && familySigner ? familySignerName.trim() : undefined,
       });
       const queuedOffline = response.status === 202 || response.data?.status === 'queued_offline';
-      if (queuedOffline) window.alert('Cash payment saved on this device. It will sync automatically when the connection returns.');
+      if (queuedOffline) {
+        const methodLabel = paymentMethod === 'cash' ? 'Cash' : paymentMethod === 'bank_transfer' ? 'Bank' : 'Check';
+        window.alert(`${methodLabel} payment saved on this device. It will sync automatically when the connection returns.`);
+      }
       window.dispatchEvent(new CustomEvent('solarnet:collection-updated', { detail: { payment: response.data?.payment } }));
       closePayment();
       await load();

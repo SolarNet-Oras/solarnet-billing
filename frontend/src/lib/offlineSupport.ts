@@ -154,6 +154,19 @@ const headerValue = (headers: AxiosRequestConfig['headers'], name: string): stri
 
 const isFormData = (value: unknown): boolean => typeof FormData !== 'undefined' && value instanceof FormData;
 
+const requestBody = (value: unknown): Record<string, unknown> => {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
+  if (typeof value !== 'string') return {};
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {};
+  } catch {
+    return {};
+  }
+};
+
 const queueablePath = (path: string): boolean => [
   /^\/collector\/remittances$/,
   /^\/collector\/invoices\/[^/]+\/collect$/,
@@ -172,12 +185,15 @@ export const isOfflineQueueableRequest = (config: AxiosRequestConfig): boolean =
   if (isFormData(config.data)) return false;
   if (headerValue(config.headers, 'X-SolarNet-Offline-Replay') === 'true') return false;
   const path = requestPath(config);
-  // Only physical cash collection is safe to queue. PayMongo/GCash, bank
-  // transfers, and checks need an online confirmation and must never be
-  // silently replayed as a cash transaction.
+  // Collector receipts for physical cash, bank transfers, and checks are
+  // safe to queue because the collector has already verified the payment
+  // evidence in the receive-payment form. PayMongo/GCash remains online-only
+  // because its confirmation must come from the provider. The original
+  // payment_method is retained in the queued payload, so a bank or check
+  // receipt can never be replayed as cash.
   if (/^\/collector\/(?:plans\/)?invoices\/[^/]+\/collect$/.test(path)) {
-    const paymentMethod = String((config.data as Record<string, unknown> | undefined)?.payment_method || '').toLowerCase();
-    if (paymentMethod !== 'cash') return false;
+    const paymentMethod = String(requestBody(config.data).payment_method || '').toLowerCase();
+    if (!['cash', 'bank_transfer', 'check'].includes(paymentMethod)) return false;
   }
   return headerValue(config.headers, 'X-SolarNet-Offline-Queue') === 'true' || queueablePath(path);
 };
