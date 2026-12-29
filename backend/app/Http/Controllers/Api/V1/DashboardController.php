@@ -238,23 +238,26 @@ class DashboardController extends Controller
             ->whereNotIn('status', ['draft', 'cancelled'])
             ->where('balance', '>', 0)
             ->sum('balance');
-        // The overall operating view intentionally spans every billing period.
-        // Disconnected customers are kept in their own historical balance card
-        // and never inflate the amount SolarNet is actively collecting.
-        $overallCollectible = (float) Invoice::query()
-            ->whereHas('customer', fn ($query) => $query->where('status', '!=', 'expired'))
-            ->whereNotIn('status', ['draft', 'cancelled'])
-            ->where('balance', '>', 0)
-            ->sum('balance');
+        // The overall operating view intentionally spans every completed
+        // billing period through today. Disconnected customers are kept in
+        // their own historical balance card and never inflate active
+        // collection work. The all-period rate is collected / (collected +
+        // collectible), matching the collection-rate definition used by the
+        // dashboard cards rather than the current-month billed ratio.
         $overallInvoiceTotals = Invoice::query()
             ->whereHas('customer', fn ($query) => $query->where('status', '!=', 'expired'))
+            ->whereDate('issue_date', '<=', $today->toDateString())
             ->whereNotIn('status', ['draft', 'cancelled'])
-            ->selectRaw('COALESCE(SUM(total), 0) AS billed_total, COALESCE(SUM(paid_amount), 0) AS paid_total')
+            ->selectRaw(
+                'COALESCE(SUM(paid_amount), 0) AS paid_total,
+                 COALESCE(SUM(CASE WHEN balance > 0 THEN balance ELSE 0 END), 0) AS collectible_total'
+            )
             ->first();
-        $overallBilled = (float) ($overallInvoiceTotals->billed_total ?? 0);
         $overallPaid = (float) ($overallInvoiceTotals->paid_total ?? 0);
-        $overallCollectionRate = $overallBilled > 0
-            ? round(($overallPaid / $overallBilled) * 100, 1)
+        $overallCollectible = (float) ($overallInvoiceTotals->collectible_total ?? 0);
+        $overallCollectionBase = $overallPaid + $overallCollectible;
+        $overallCollectionRate = $overallCollectionBase > 0
+            ? round(($overallPaid / $overallCollectionBase) * 100, 1)
             : 0.0;
         $collectionRate  = $totalBilled > 0 ? round(($totalPaid / $totalBilled) * 100, 1) : 0.0;
         $collectorContribution = $totalPaid > 0

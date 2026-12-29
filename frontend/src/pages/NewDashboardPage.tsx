@@ -652,7 +652,7 @@ const NewDashboardPageContent: React.FC = () => {
             <MetricTile label="Disconnected collectibles · all months / years" value={peso(metrics?.disconnected_collectible ?? 0)} Icon={CircleOff} tone="bg-slate-700" />
             <MetricTile label="Previous month collectibles · excluding disconnected" value={peso(metrics?.previous_collectible ?? 0)} Icon={Clock3} tone="bg-indigo-600" />
             <MetricTile label="Overall collectibles · all months / years · excluding disconnected" value={peso(overallCollectible)} Icon={Banknote} tone="bg-fuchsia-600" />
-            <MetricTile label="Collection rate · all months / years" value={`${overallCollectionRate}%`} Icon={Gauge} tone="bg-emerald-600" />
+            <MetricTile label="Collection rate · all months / years to date" value={`${overallCollectionRate}%`} Icon={Gauge} tone="bg-emerald-600" />
            </div>}
              {collector && <div className="collector-summary-grid col-span-full grid min-w-0 grid-cols-2 gap-1 border-t border-border/60 pt-2 md:grid-cols-4 xl:grid-cols-9">{[
               ['Due today', metrics?.due_today ?? 0, 'bg-blue-600'],
