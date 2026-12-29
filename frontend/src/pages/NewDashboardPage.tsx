@@ -638,7 +638,7 @@ const NewDashboardPageContent: React.FC = () => {
             <MetricTile label="Disconnected" value={metrics?.expired_subscribers ?? 0} Icon={CircleOff} tone="bg-slate-600" />
             <MetricTile label={`Collectible · ${metrics?.billing_period?.label ?? 'This month'}`} value={peso(metrics?.collectible ?? 0)} Icon={Banknote} tone="bg-violet-600" />
            </div>}
-             {collector && <div className="col-span-full grid grid-cols-2 gap-2 border-t border-border/60 pt-3 md:grid-cols-4 xl:grid-cols-9">{[
+             {collector && <div className="col-span-full grid min-w-0 grid-cols-2 gap-1.5 border-t border-border/60 pt-3 md:grid-cols-4 xl:grid-cols-9">{[
               ['Due today', metrics?.due_today ?? 0, 'bg-blue-600'],
                [`Paid · ${metrics?.billing_period?.label ?? 'This month'}`, metrics?.paid_invoices ?? 0, 'bg-emerald-600'],
               ['Unpaid', metrics?.unpaid_invoices ?? 0, 'bg-rose-600'],
@@ -658,7 +658,7 @@ const NewDashboardPageContent: React.FC = () => {
                const financePopup = name === 'total collectibles' ? 'collectibles' : name === 'total collected' ? 'collected' : null;
                const linked = !paid && !collectionRate && !financePopup;
                const query = name.startsWith('1st attempt') ? '?attempt=1' : name.startsWith('2nd attempt') ? '?attempt=2' : name.startsWith('3rd+ attempts') ? '?attempt=3' : name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : '';
-               return <button type="button" key={String(label)} disabled={!linked && !collectionRate && !financePopup} onClick={() => collectionRate ? setShowCollectionRatePopup(true) : financePopup ? void openCollectionFinancePopup(financePopup) : linked && navigate(`/remittances${query}`)} className={`rounded-lg p-2 text-left text-white shadow-sm transition ${linked || collectionRate || financePopup ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block text-[9px] font-semibold uppercase tracking-wide text-white/80">{label}</span><strong className="mt-0.5 block text-base">{value}</strong><span className="mt-0.5 block text-[9px] text-white/70">{collectionRate ? 'View incentive tiers' : financePopup ? 'View client list' : linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>;
+               return <button type="button" key={String(label)} disabled={!linked && !collectionRate && !financePopup} onClick={() => collectionRate ? setShowCollectionRatePopup(true) : financePopup ? void openCollectionFinancePopup(financePopup) : linked && navigate(`/remittances${query}`)} className={`min-w-0 rounded-lg p-1.5 text-left text-white shadow-sm transition sm:p-2 ${linked || collectionRate || financePopup ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block truncate text-[8px] font-semibold uppercase tracking-wide text-white/80 sm:text-[9px]">{label}</span><strong className="mt-0.5 block truncate text-sm sm:text-base">{value}</strong><span className="mt-0.5 block truncate text-[8px] text-white/70 sm:text-[9px]">{collectionRate ? 'View incentive tiers' : financePopup ? 'View client list' : linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>;
              })}</div>}
          </section>
 
