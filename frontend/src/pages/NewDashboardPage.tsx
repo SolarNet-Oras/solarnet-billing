@@ -312,7 +312,7 @@ const MetricTile = ({ label, value, Icon, tone, change = 0, changeFormat = 'coun
         <Icon className="h-3 w-3" strokeWidth={2.25} />
       </div>
     </div>
-    <span className={`absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-bold tabular-nums ${change > 0 ? 'text-emerald-600 dark:text-emerald-400' : change < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`} title="Change from the previous live sync">{formatDashboardDelta(change, changeFormat)}</span>
+    <span className={`absolute bottom-1.5 right-2 text-[9px] font-bold tabular-nums ${change > 0 ? 'text-emerald-600 dark:text-emerald-400' : change < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`} title="Change from the previous live sync">{formatDashboardDelta(change, changeFormat)}</span>
   </div>
 );
 
