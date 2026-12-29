@@ -22,6 +22,7 @@ import {
   cachedApiResponse,
   enqueueOfflineRequest,
   isOfflineEligibleUser,
+  isOfflineCacheableRequest,
   isLikelyOfflineError,
   loadOfflineSession,
   queuedResponse,
@@ -131,6 +132,17 @@ api.interceptors.request.use(
     
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    // When a field device is offline, serve the last synchronized GET from
+    // local storage without opening a doomed network request. This keeps a
+    // browser refresh on the existing screen instead of showing a loading
+    // flash or waiting for the request timeout.
+    if (typeof navigator !== 'undefined' && !navigator.onLine && isOfflineCacheableRequest(config)) {
+      const cached = cachedApiResponse(config);
+      if (cached) {
+        config.adapter = async () => ({ ...cached, config });
+      }
     }
     
     return config;

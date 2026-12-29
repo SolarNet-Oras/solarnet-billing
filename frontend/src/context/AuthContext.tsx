@@ -138,6 +138,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // is recreated. Restore it before calling /auth/me while online too.
       if (!isTenantApp() && !tokenStorage.getToken()) tokenStorage.setToken(token);
 
+      // A browser refresh while the phone is offline must not wait for a
+      // failed /auth/me request. Restore the remembered field workspace first;
+      // cached API responses will hydrate each page immediately afterwards.
+      if (!isTenantApp() && typeof navigator !== 'undefined' && !navigator.onLine && rememberedSession) {
+        tokenStorage.setToken(rememberedSession.access_token);
+        setUser(rememberedSession.user);
+        setLoading(false);
+        return;
+      }
+
       // Staff JWTs are intentionally short-lived. A remembered field-staff
       // session may outlive the access token, so refresh it before /auth/me;
       // otherwise the 401 interceptor would immediately clear the offline
