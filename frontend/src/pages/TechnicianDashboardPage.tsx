@@ -4,6 +4,7 @@ import { CheckCircle, ClipboardList, MapPin, Navigation, Search, UserPlus, Wrenc
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import api from '@/services/api';
 import { useLiveDataRefresh } from '@/hooks/useLiveDataRefresh';
+import { loadOfflineWorkspaceSnapshot, saveOfflineWorkspaceSnapshot } from '@/lib/offlineSupport';
 
 type Client = {
   id: string;
@@ -149,12 +150,12 @@ function TechnicianAvatar({ ticket }: { ticket: Ticket }) {
 
   return (
     <span
-      className="inline-grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-background bg-primary/10 text-[10px] font-bold text-primary ring-1 ring-primary/20"
+      className="solar-profile-avatar inline-grid h-7 w-7 aspect-square shrink-0 place-items-center overflow-hidden rounded-full border-2 border-background bg-primary/10 text-[10px] font-bold text-primary ring-1 ring-primary/20"
       title={`${technician.name}${ticket.seen_by_current_user ? ' · Seen by you' : ''}`}
       aria-label={`Processed by ${technician.name}`}
     >
       {technician.profile_photo_url
-        ? <img src={technician.profile_photo_url} alt="" className="h-full w-full object-cover" />
+        ? <img src={technician.profile_photo_url} alt="" className="solar-profile-avatar-image h-full w-full aspect-square rounded-full object-cover" />
         : initials}
     </span>
   );
@@ -162,13 +163,13 @@ function TechnicianAvatar({ ticket }: { ticket: Ticket }) {
 
 export default function TechnicianDashboardPage() {
   const [tab, setTab] = useState<'map' | 'traffic' | 'tickets' | 'application' | 'register'>('map');
-  const [clients, setClients] = useState<Client[]>([]);
-  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [clients, setClients] = useState<Client[]>(() => loadOfflineWorkspaceSnapshot<Client[]>('technician-dashboard-clients') ?? []);
+  const [tickets, setTickets] = useState<Ticket[]>(() => loadOfflineWorkspaceSnapshot<Ticket[]>('technician-dashboard-tickets') ?? []);
   const [selected, setSelected] = useState<Client | null>(null);
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [monitor, setMonitor] = useState<Monitor[]>([]);
+  const [monitor, setMonitor] = useState<Monitor[]>(() => loadOfflineWorkspaceSnapshot<Monitor[]>('technician-dashboard-monitor') ?? []);
   const [checkedAt, setCheckedAt] = useState('');
   const [monitorQuery, setMonitorQuery] = useState('');
   const [ticketQuery, setTicketQuery] = useState('');
@@ -176,28 +177,43 @@ export default function TechnicianDashboardPage() {
   const [installationForms, setInstallationForms] = useState<Record<string, { mac_address: string; notes: string }>>({});
   const [repairForms, setRepairForms] = useState<Record<string, RepairForm>>({});
   const [ticketBusy, setTicketBusy] = useState<string | null>(null);
-  const [servicePlans, setServicePlans] = useState<ServicePlan[]>([]);
+  const [servicePlans, setServicePlans] = useState<ServicePlan[]>(() => loadOfflineWorkspaceSnapshot<ServicePlan[]>('technician-dashboard-service-plans') ?? []);
   const [referralPlanSelections, setReferralPlanSelections] = useState<Record<string, string>>({});
   const [registrationForm, setRegistrationForm] = useState<RegistrationForm>(emptyRegistrationForm);
   const [registrationMatch, setRegistrationMatch] = useState<RegistrationMatch | null>(null);
   const [registrationBusy, setRegistrationBusy] = useState(false);
-  const [pendingRegistrations, setPendingRegistrations] = useState<PendingRegistration[]>([]);
+  const [pendingRegistrations, setPendingRegistrations] = useState<PendingRegistration[]>(() => loadOfflineWorkspaceSnapshot<PendingRegistration[]>('technician-dashboard-pending-registrations') ?? []);
   const [registrationLocationBusy, setRegistrationLocationBusy] = useState(false);
   const [registrationLocationMessage, setRegistrationLocationMessage] = useState('');
   const seenTicketIds = useRef(new Set<string>());
 
   const loadWorkspace = useCallback(async (): Promise<void> => {
     const response = await api.get('/dashboard/technician', { headers: { 'Cache-Control': 'no-cache' } });
-    setClients(response.data.clients || []);
-    setTickets(response.data.tickets || []);
-    setServicePlans(response.data.service_plans || []);
-    setPendingRegistrations(response.data.pending_registrations || []);
-    setSelected((current) => current || response.data.clients?.[0] || null);
+    if (Array.isArray(response.data.clients)) {
+      setClients(response.data.clients);
+      saveOfflineWorkspaceSnapshot('technician-dashboard-clients', response.data.clients);
+      setSelected((current) => current || response.data.clients[0] || null);
+    }
+    if (Array.isArray(response.data.tickets)) {
+      setTickets(response.data.tickets);
+      saveOfflineWorkspaceSnapshot('technician-dashboard-tickets', response.data.tickets);
+    }
+    if (Array.isArray(response.data.service_plans)) {
+      setServicePlans(response.data.service_plans);
+      saveOfflineWorkspaceSnapshot('technician-dashboard-service-plans', response.data.service_plans);
+    }
+    if (Array.isArray(response.data.pending_registrations)) {
+      setPendingRegistrations(response.data.pending_registrations);
+      saveOfflineWorkspaceSnapshot('technician-dashboard-pending-registrations', response.data.pending_registrations);
+    }
   }, []);
 
   const loadMonitor = useCallback(async (): Promise<void> => {
     const response = await api.get('/dashboard/technician-monitor', { params: { _: Date.now() }, headers: { 'Cache-Control': 'no-cache' } });
-    setMonitor(response.data.data || []);
+    if (Array.isArray(response.data.data)) {
+      setMonitor(response.data.data);
+      saveOfflineWorkspaceSnapshot('technician-dashboard-monitor', response.data.data);
+    }
     setCheckedAt(new Date().toLocaleTimeString('en-PH'));
   }, []);
 

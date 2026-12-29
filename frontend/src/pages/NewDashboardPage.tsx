@@ -26,6 +26,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useAuth } from '@/hooks/useAuth';
 import api from '@/services/api';
 import { logger } from '@/lib/logger';
+import { loadOfflineWorkspaceSnapshot, saveOfflineWorkspaceSnapshot } from '@/lib/offlineSupport';
 import TechnicianDashboardPage from '@/pages/TechnicianDashboardPage';
 import { useLiveDataRefresh } from '@/hooks/useLiveDataRefresh';
 
@@ -279,19 +280,19 @@ const NewDashboardPageContent: React.FC = () => {
   const collector = [user?.role, ...(user?.roles || []).map((role) => typeof role === 'string' ? role : role.name)]
     .filter(Boolean)
     .some((role) => String(role).trim().toLowerCase() === 'collector');
-  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(() => loadOfflineWorkspaceSnapshot<DashboardMetrics>(collector ? 'collector-dashboard-metrics' : 'admin-dashboard-metrics'));
+  const [loading, setLoading] = useState(() => !loadOfflineWorkspaceSnapshot<DashboardMetrics>(collector ? 'collector-dashboard-metrics' : 'admin-dashboard-metrics'));
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [clientMonitor, setClientMonitor] = useState<ClientMonitor[]>([]);
   const [trafficHistory, setTrafficHistory] = useState<Record<string, TrafficSample[]>>({});
   const [networkTrafficHistory, setNetworkTrafficHistory] = useState<TrafficSample[]>([]);
-  const [locations, setLocations] = useState<ClientLocation[]>([]);
+  const [locations, setLocations] = useState<ClientLocation[]>(() => loadOfflineWorkspaceSnapshot<ClientLocation[]>('collector-dashboard-locations') ?? []);
   const [locationQuery, setLocationQuery] = useState('');
-  const [selectedLocation, setSelectedLocation] = useState<ClientLocation | null>(null);
+  const [selectedLocation, setSelectedLocation] = useState<ClientLocation | null>(() => loadOfflineWorkspaceSnapshot<ClientLocation[]>('collector-dashboard-locations')?.[0] ?? null);
   const [collectorSearch, setCollectorSearch] = useState('');
-  const [collectorClients, setCollectorClients] = useState<CollectorClient[]>([]);
-  const [missingMacClients, setMissingMacClients] = useState<CollectorClient[]>([]);
+  const [collectorClients, setCollectorClients] = useState<CollectorClient[]>(() => loadOfflineWorkspaceSnapshot<CollectorClient[]>('collector-dashboard-clients') ?? []);
+  const [missingMacClients, setMissingMacClients] = useState<CollectorClient[]>(() => loadOfflineWorkspaceSnapshot<CollectorClient[]>('collector-dashboard-missing-mac') ?? []);
   const [macInputs, setMacInputs] = useState<Record<string, string>>({});
   const [collectionAttempts, setCollectionAttempts] = useState<any[]>([]);
   const [attemptPopupNumber, setAttemptPopupNumber] = useState<number | null>(null);
@@ -318,7 +319,7 @@ const NewDashboardPageContent: React.FC = () => {
       if (collector) {
         const collectorResponse = await api.get<{ summary?: Record<string, number> }>('/collector/dashboard', { params: { per_page: 1 }, headers: { 'Cache-Control': 'no-cache' } });
         const summary = collectorResponse.data.summary ?? {};
-        setMetrics({
+        const nextMetrics = {
           ...overall,
           due_today: overall.due_today || summary.due_today || 0,
           paid_invoices: Number(summary.paid_count ?? overall.paid_invoices ?? 0),
@@ -327,9 +328,12 @@ const NewDashboardPageContent: React.FC = () => {
           expired_subscribers: overall.expired_subscribers || summary.disconnected || 0,
           collectible: overall.collectible || summary.total_collectibles || 0,
           total_collected: overall.total_collected || summary.total_collected || 0,
-        });
+        };
+        setMetrics(nextMetrics);
+        saveOfflineWorkspaceSnapshot(collector ? 'collector-dashboard-metrics' : 'admin-dashboard-metrics', nextMetrics);
       } else {
         setMetrics(overall);
+        saveOfflineWorkspaceSnapshot('admin-dashboard-metrics', overall);
       }
     } catch (error) {
       logger.error('Failed to fetch dashboard metrics', error);
@@ -340,7 +344,11 @@ const NewDashboardPageContent: React.FC = () => {
           const collected = Number(summary.total_collected ?? 0);
           const collectible = Number(summary.total_collectibles ?? 0);
           const rate = collected + collectible > 0 ? Number(((collected / (collected + collectible)) * 100).toFixed(1)) : 0;
-          setMetrics((current) => ({ ...(current ?? {}), due_today: Number(summary.due_today ?? 0), overdue_invoices: Number(summary.overdue ?? 0), paid_invoices: Number(summary.paid_count ?? 0), unpaid_invoices: Number(summary.unpaid ?? 0), suspended_subscribers: Number(summary.suspended ?? 0), expired_subscribers: Number(summary.disconnected ?? 0), collectible, total_collected: collected, collection_rate: rate, collection_target_percentage: rate, billing_period: current?.billing_period ?? { month: '', label: 'current month', start: '', end: '', timezone: 'Asia/Manila' } } as DashboardMetrics));
+          setMetrics((current) => {
+            const next = { ...(current ?? {}), due_today: Number(summary.due_today ?? 0), overdue_invoices: Number(summary.overdue ?? 0), paid_invoices: Number(summary.paid_count ?? 0), unpaid_invoices: Number(summary.unpaid ?? 0), suspended_subscribers: Number(summary.suspended ?? 0), expired_subscribers: Number(summary.disconnected ?? 0), collectible, total_collected: collected, collection_rate: rate, collection_target_percentage: rate, billing_period: current?.billing_period ?? { month: '', label: 'current month', start: '', end: '', timezone: 'Asia/Manila' } } as DashboardMetrics;
+            saveOfflineWorkspaceSnapshot('collector-dashboard-metrics', next);
+            return next;
+          });
         } catch (fallbackError) {
           logger.error('Failed to fetch collector dashboard metrics', fallbackError);
         }
@@ -410,7 +418,9 @@ const NewDashboardPageContent: React.FC = () => {
     try {
       const response = await api.get<{ data: ClientLocation[] }>('/collector/locations', { headers: { 'Cache-Control': 'no-cache' } });
       const next = response.data.data ?? [];
+      if (!Array.isArray(next)) return;
       setLocations(next);
+      saveOfflineWorkspaceSnapshot('collector-dashboard-locations', next);
       setSelectedLocation((current) => current ? next.find((location) => location.id === current.id) ?? next[0] ?? null : next[0] ?? null);
     } catch (error) {
       logger.error('Failed to fetch collector client locations', error);
@@ -420,8 +430,11 @@ const NewDashboardPageContent: React.FC = () => {
   const fetchCollectorClients = useCallback(async (term = ''): Promise<void> => {
     try {
       const response = await api.get<{ data: CollectorClient[]; service_plans: PlanOption[] }>('/collector/clients', { params: { q: term } });
-      setCollectorClients(response.data.data ?? []);
-      setPlanOptions(response.data.service_plans ?? []);
+      if (Array.isArray(response.data.data)) {
+        setCollectorClients(response.data.data);
+        saveOfflineWorkspaceSnapshot('collector-dashboard-clients', response.data.data);
+      }
+      if (Array.isArray(response.data.service_plans)) setPlanOptions(response.data.service_plans);
     } catch (error) {
       logger.error('Failed to search collector clients', error);
     }
@@ -431,7 +444,10 @@ const NewDashboardPageContent: React.FC = () => {
     if (!collector) return;
     try {
       const response = await api.get<{ data: CollectorClient[] }>('/collector/clients', { params: { missing_mac: 1, per_page: 200 }, headers: { 'Cache-Control': 'no-cache' } });
-      setMissingMacClients(response.data.data ?? []);
+      if (Array.isArray(response.data.data)) {
+        setMissingMacClients(response.data.data);
+        saveOfflineWorkspaceSnapshot('collector-dashboard-missing-mac', response.data.data);
+      }
     } catch (error) {
       logger.error('Failed to load clients missing MAC addresses', error);
     }

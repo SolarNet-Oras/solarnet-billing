@@ -5,6 +5,7 @@ const OFFLINE_SESSION_KEY = 'solarnet-offline-session-v1';
 const OFFLINE_QUEUE_KEY = 'solarnet-offline-queue-v1';
 const OFFLINE_FAILURE_KEY = 'solarnet-offline-failures-v1';
 const OFFLINE_CACHE_PREFIX = 'solarnet-offline-cache-v1:';
+const OFFLINE_WORKSPACE_PREFIX = 'solarnet-offline-workspace-v1:';
 // Field staff may keep working without a connection for one shift, but a
 // remembered session must not remain valid indefinitely on a shared device.
 const OFFLINE_SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000;
@@ -35,6 +36,45 @@ export interface OfflineQueueItem {
 type StoredResponse = {
   saved_at: string;
   data: unknown;
+};
+
+/**
+ * A small page-level snapshot complements the request cache.  The request
+ * cache is ideal for replaying individual GETs, but a browser refresh can
+ * otherwise render an empty React tree for a moment while several requests
+ * race to hydrate it.  Field work must keep the last synchronized workspace
+ * visible even when the device is fully offline, so these snapshots are
+ * scoped to the authenticated user and tenant just like the offline queue.
+ */
+const workspaceSnapshotKey = (name: string): string | null => {
+  const scope = currentScope();
+  return scope ? `${OFFLINE_WORKSPACE_PREFIX}${encodeURIComponent(scope)}:${encodeURIComponent(name)}` : null;
+};
+
+export const saveOfflineWorkspaceSnapshot = (name: string, data: unknown): void => {
+  const storage = browserStorage();
+  const key = workspaceSnapshotKey(name);
+  if (!storage || !key) return;
+  try {
+    const payload = JSON.stringify({ saved_at: new Date().toISOString(), data } satisfies StoredResponse);
+    if (payload.length > OFFLINE_CACHE_MAX_BYTES) return;
+    storage.setItem(key, payload);
+  } catch {
+    // A snapshot is an optimization and must never interrupt field work.
+  }
+};
+
+export const loadOfflineWorkspaceSnapshot = <T>(name: string): T | null => {
+  const storage = browserStorage();
+  const key = workspaceSnapshotKey(name);
+  if (!storage || !key) return null;
+  try {
+    const stored = JSON.parse(storage.getItem(key) || 'null') as StoredResponse | null;
+    if (!stored || Date.now() - new Date(stored.saved_at).getTime() > OFFLINE_CACHE_MAX_AGE_MS) return null;
+    return stored.data as T;
+  } catch {
+    return null;
+  }
 };
 
 const browserStorage = (): Storage | null => {
@@ -184,7 +224,7 @@ export const clearOfflineData = (): void => {
     storage.removeItem(OFFLINE_FAILURE_KEY);
     for (let index = storage.length - 1; index >= 0; index -= 1) {
       const key = storage.key(index);
-      if (key?.startsWith(OFFLINE_CACHE_PREFIX)) storage.removeItem(key);
+      if (key?.startsWith(OFFLINE_CACHE_PREFIX) || key?.startsWith(OFFLINE_WORKSPACE_PREFIX)) storage.removeItem(key);
     }
   } catch {
     // Best-effort cleanup only.

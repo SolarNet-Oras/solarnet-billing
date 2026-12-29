@@ -573,6 +573,58 @@ html[data-solar-field-mobile='true'] [class~='hidden'][class~='lg:flex'] {
   display: none !important;
 }
 
+/* Keep the field workspace compact even when a phone is using the browser's
+ * desktop-site mode.  The dashboard uses dense cards and tables; on a phone
+ * those desktop paddings made the cards look oversized and pushed actions
+ * below the fold. */
+html[data-solar-field-mobile='true'] main {
+  padding: 0.5rem !important;
+}
+
+html[data-solar-field-mobile='true'] main > * {
+  min-width: 0 !important;
+}
+
+html[data-solar-field-mobile='true'] main > div {
+  gap: 0.75rem !important;
+  padding-bottom: 0.75rem !important;
+}
+
+html[data-solar-field-mobile='true'] main section[class*='rounded-2xl'][class*='border'][class*='bg-card'],
+html[data-solar-field-mobile='true'] main section[class*='rounded-2xl'][class*='border'][class*='bg-amber'],
+html[data-solar-field-mobile='true'] main article[class*='rounded-2xl'][class*='border'][class*='bg-card'] {
+  border-radius: 0.875rem !important;
+}
+
+html[data-solar-field-mobile='true'] main section[class*='rounded-2xl'][class*='border'][class*='bg-card'] > [class*='p-4'],
+html[data-solar-field-mobile='true'] main section[class*='rounded-2xl'][class*='border'][class*='bg-amber'] > [class*='p-4'],
+html[data-solar-field-mobile='true'] main article[class*='rounded-2xl'][class*='border'][class*='bg-card'] > [class*='p-4'] {
+  padding: 0.75rem !important;
+}
+
+html[data-solar-field-mobile='true'] .solar-profile-avatar {
+  flex: 0 0 auto !important;
+  width: 2.25rem !important;
+  height: 2.25rem !important;
+  min-width: 2.25rem !important;
+  min-height: 2.25rem !important;
+  max-width: 2.25rem !important;
+  max-height: 2.25rem !important;
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 9999px !important;
+}
+
+html[data-solar-field-mobile='true'] .solar-profile-avatar-image {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 9999px !important;
+  object-fit: cover !important;
+}
+
 /* Public invoice checkout is deliberately light and high-contrast regardless
    of the staff dashboard theme stored on the same browser. */
 html.dark .invoice-quick-pay-card,

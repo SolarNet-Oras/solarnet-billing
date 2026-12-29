@@ -87,12 +87,12 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick, title = 'Network Op
             <button
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 sm:h-10 sm:w-10"
+              className="solar-profile-avatar flex h-9 w-9 aspect-square shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 sm:h-10 sm:w-10"
               aria-label="Open account menu"
               aria-expanded={menuOpen}
             >
               {user?.profile_photo_url ? (
-                <img src={user.profile_photo_url} alt="" className="h-full w-full rounded-full object-cover" />
+                <img src={user.profile_photo_url} alt="" className="solar-profile-avatar-image h-full w-full aspect-square rounded-full object-cover" />
               ) : (
                 user?.name?.charAt(0).toUpperCase() || 'U'
               )}

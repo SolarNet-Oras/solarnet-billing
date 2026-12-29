@@ -65,8 +65,8 @@ export default function StaffProfilePage() {
       <div><h1 className="text-2xl font-bold text-foreground">My Profile</h1><p className="mt-1 text-sm text-muted-foreground">Manage the picture shown on your SolarNet staff account.</p></div>
       <section className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-7">
         <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
-          <div className="relative h-32 w-32 shrink-0 overflow-hidden rounded-full border-4 border-background bg-primary text-primary-foreground shadow-lg">
-            {preview || user?.profile_photo_url ? <img src={preview || user?.profile_photo_url || ''} alt={`${user?.name || 'Staff'} profile`} className="h-full w-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><UserRound className="h-14 w-14" /></div>}
+          <div className="solar-profile-avatar relative h-32 w-32 aspect-square shrink-0 overflow-hidden rounded-full border-4 border-background bg-primary text-primary-foreground shadow-lg">
+            {preview || user?.profile_photo_url ? <img src={preview || user?.profile_photo_url || ''} alt={`${user?.name || 'Staff'} profile`} className="solar-profile-avatar-image h-full w-full aspect-square rounded-full object-cover" /> : <div className="flex h-full w-full items-center justify-center"><UserRound className="h-14 w-14" /></div>}
           </div>
           <div className="w-full min-w-0 space-y-3 text-center sm:text-left">
             <div><p className="truncate text-xl font-semibold text-foreground">{user?.name}</p><p className="truncate text-sm text-muted-foreground">{user?.email}</p><p className="mt-1 text-xs font-medium uppercase tracking-wide text-primary">{roles}</p></div>

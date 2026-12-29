@@ -81,12 +81,12 @@ const TechnicianAvatar: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
 
   return (
     <span
-      className="inline-grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 text-[10px] font-bold text-blue-800 shadow-sm"
+      className="solar-profile-avatar inline-grid h-7 w-7 aspect-square shrink-0 place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 text-[10px] font-bold text-blue-800 shadow-sm"
       title={`Processed by ${technician.name}${ticket.seen_by_current_user ? ' · Seen by you' : ''}`}
       aria-label={`Processed by ${technician.name}`}
     >
       {technician.profile_photo_url
-        ? <img src={technician.profile_photo_url} alt="" className="h-full w-full object-cover" />
+        ? <img src={technician.profile_photo_url} alt="" className="solar-profile-avatar-image h-full w-full aspect-square rounded-full object-cover" />
         : initials}
     </span>
   );
