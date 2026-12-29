@@ -98,7 +98,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const fetchUser = useCallback(async (): Promise<void> => {
     try {
       const rememberedSession = !isTenantApp() ? loadOfflineSession() : null;
-      const token = isTenantApp() ? saasTenantService.getToken() : tokenStorage.getToken() || rememberedSession?.access_token || null;
+      const existingStaffToken = !isTenantApp() ? tokenStorage.getToken() : null;
+      const restoredRememberedSession = Boolean(rememberedSession && !existingStaffToken);
+      const token = isTenantApp() ? saasTenantService.getToken() : existingStaffToken || rememberedSession?.access_token || null;
       
       if (!token) {
         if (typeof navigator !== 'undefined' && !navigator.onLine && restoreOfflineUser()) {
@@ -114,6 +116,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // an installed phone/PWA can reopen after its sessionStorage container
       // is recreated. Restore it before calling /auth/me while online too.
       if (!isTenantApp() && !tokenStorage.getToken()) tokenStorage.setToken(token);
+
+      // Staff JWTs are intentionally short-lived. A remembered field-staff
+      // session may outlive the access token, so refresh it before /auth/me;
+      // otherwise the 401 interceptor would immediately clear the offline
+      // session and send the collector/technician back to the login page.
+      if (!isTenantApp() && restoredRememberedSession && rememberedSession && typeof navigator !== 'undefined' && navigator.onLine) {
+        const refreshedToken = await refreshToken();
+        saveOfflineSession(refreshedToken, rememberedSession.user);
+      }
 
       const userData = isTenantApp()
         ? await saasTenantService.me().then((result) => {
