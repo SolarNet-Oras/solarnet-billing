@@ -58,6 +58,7 @@ export const logout = async (): Promise<void> => {
  * Refresh JWT token
  */
 export const refreshToken = async (): Promise<string> => {
+  const previousToken = getAuthToken();
   try {
     const response = await api.post<{ data: { access_token: string } }>('/auth/refresh');
     const newToken = response.data.data.access_token;
@@ -66,7 +67,10 @@ export const refreshToken = async (): Promise<string> => {
     
     return newToken;
   } catch (error) {
-    clearAuth();
+    // A refresh can fail transiently while a phone is reconnecting. Preserve
+    // the current token so the remembered 12-hour field session can retry
+    // silently instead of forcing the collector/technician to log in again.
+    if (previousToken) setAuthToken(previousToken);
     throw new Error(getErrorMessage(error));
   }
 };

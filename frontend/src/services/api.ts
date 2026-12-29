@@ -25,6 +25,7 @@ import {
   isOfflineCacheableRequest,
   isLikelyOfflineError,
   loadOfflineSession,
+  saveOfflineSession,
   queuedResponse,
 } from '@/lib/offlineSupport';
 
@@ -102,6 +103,43 @@ export const api: AxiosInstance = axios.create({
     'Accept': 'application/json',
   },
 });
+
+// Reconnecting field devices can have several requests in flight at once.
+// Refresh the remembered collector/technician token only once, then let all
+// waiting requests retry with the same new token instead of surfacing a burst
+// of "Unauthenticated" errors.
+let fieldTokenRefreshInFlight: Promise<string | null> | null = null;
+
+export const refreshRememberedFieldToken = async (): Promise<string | null> => {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+  const remembered = loadOfflineSession();
+  if (!remembered || !isOfflineEligibleUser(remembered.user)) return null;
+
+  if (!fieldTokenRefreshInFlight) {
+    fieldTokenRefreshInFlight = api.post<{ data?: { access_token?: string } }>('/auth/refresh', undefined, {
+      headers: { 'X-SolarNet-Field-Refresh': 'true' },
+    })
+      .then((response) => {
+        const token = response.data?.data?.access_token;
+        if (!token) return null;
+        tokenStorage.setToken(token);
+        saveOfflineSession(token, remembered.user);
+        return token;
+      })
+      .catch(() => {
+        // Keep the remembered token available for the next reconnect attempt;
+        // a transient refresh failure must not log out an active field worker.
+        const current = loadOfflineSession();
+        if (current) tokenStorage.setToken(current.access_token);
+        return null;
+      })
+      .finally(() => {
+        fieldTokenRefreshInFlight = null;
+      });
+  }
+
+  return fieldTokenRefreshInFlight;
+};
 
 // ============================================================================
 // Request Interceptor
@@ -223,13 +261,8 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
 
-      // Replayed work must never turn a temporary reconnect/refresh failure
-      // into a browser-wide logout. The queue keeps the item for the next
-      // successful connection attempt.
       const replayHeaders = originalRequest?.headers as Record<string, unknown> | undefined;
-      if (String(replayHeaders?.['X-SolarNet-Offline-Replay'] || replayHeaders?.['x-solarnet-offline-replay'] || '').toLowerCase() === 'true') {
-        return Promise.reject(error);
-      }
+      const isOfflineReplay = String(replayHeaders?.['X-SolarNet-Offline-Replay'] || replayHeaders?.['x-solarnet-offline-replay'] || '').toLowerCase() === 'true';
 
       // A valid remembered field session is the recovery path after an
       // offline shift. Keep the current workspace visible while the caller or
@@ -237,9 +270,25 @@ api.interceptors.response.use(
       // transient 401 during reconnect.
       const remembered = loadOfflineSession();
       if (remembered && isOfflineEligibleUser(remembered.user)) {
+        if (originalRequest && !originalRequest._retry && typeof navigator !== 'undefined' && navigator.onLine) {
+          const refreshedToken = await refreshRememberedFieldToken();
+          if (refreshedToken) {
+            originalRequest._retry = true;
+            originalRequest.headers = {
+              ...(originalRequest.headers || {}),
+              Authorization: `Bearer ${refreshedToken}`,
+            };
+            return api.request(originalRequest);
+          }
+        }
         tokenStorage.setToken(remembered.access_token);
         return Promise.reject(error);
       }
+
+      // Replayed work must never turn a temporary reconnect/refresh failure
+      // into a browser-wide logout. The queue keeps the item for the next
+      // successful connection attempt.
+      if (isOfflineReplay) return Promise.reject(error);
 
       // Clear authentication data
       tokenStorage.clearAll();

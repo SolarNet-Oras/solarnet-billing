@@ -4,8 +4,7 @@ import type { User, LoginRequest, RegisterRequest } from '@/types/api';
 import { tokenStorage } from '@/lib/tokenStorage';
 import { logger } from '@/lib/logger';
 import saasTenantService from '@/services/saasTenantService';
-import api from '@/services/api';
-import { refreshToken } from '@/services/authService';
+import api, { refreshRememberedFieldToken } from '@/services/api';
 import {
   clearOfflineData,
   flushOfflineQueue,
@@ -72,44 +71,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     if (isTenantApp() || typeof navigator === 'undefined' || !navigator.onLine) return;
     if (!tokenStorage.getToken()) return;
 
-    // Do not refresh every newly issued login token. The old implementation
-    // ran this synchronizer whenever `user` changed, so a rejected refresh
-    // request could immediately clear the valid token returned by /auth/login
-    // and make every account appear unable to sign in. A refresh is needed
-    // only when there is queued work waiting to be replayed.
     if (offlineQueueCount() === 0) return;
 
-    // Refresh before replaying. This keeps a short-lived access token from
-    // leaving queued field work stranded after a long offline visit. If the
-    // refresh window has also expired, the queue remains safely on-device and
-    // the user can sign in online to replay it.
-    try {
-      await refreshToken();
-    } catch {
-      const remembered = loadOfflineSession();
-      if (remembered) tokenStorage.setToken(remembered.access_token);
-      return;
-    }
-
     await flushOfflineQueue(async (item: OfflineQueueItem) => {
-      let refreshedForThisItem = false;
-      while (true) {
-        try {
-          await api.request({
-            method: item.method,
-            url: item.url,
-            params: item.params,
-            data: item.data,
-            headers: { 'X-SolarNet-Offline-Replay': 'true' },
-          });
-          return;
-        } catch (error) {
-          const status = (error as { response?: { status?: number } })?.response?.status;
-          if (status !== 401 || refreshedForThisItem) throw error;
-          refreshedForThisItem = true;
-          await refreshToken();
-        }
-      }
+      await api.request({
+        method: item.method,
+        url: item.url,
+        params: item.params,
+        data: item.data,
+        headers: { 'X-SolarNet-Offline-Replay': 'true' },
+      });
     });
   }, []);
 
@@ -153,8 +124,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       // otherwise the 401 interceptor would immediately clear the offline
       // session and send the collector/technician back to the login page.
       if (!isTenantApp() && restoredRememberedSession && rememberedSession && typeof navigator !== 'undefined' && navigator.onLine) {
-        const refreshedToken = await refreshToken();
-        saveOfflineSession(refreshedToken, rememberedSession.user);
+        const refreshedToken = await refreshRememberedFieldToken();
+        if (refreshedToken) saveOfflineSession(refreshedToken, rememberedSession.user);
       }
 
       const userData = isTenantApp()
@@ -296,7 +267,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const retryInterval = user
       ? window.setInterval(() => {
         if (navigator.onLine && offlineQueueCount() > 0) void syncOfflineWork();
-      }, 60 * 1000)
+      }, 10 * 1000)
       : null;
     if (navigator.onLine && user && offlineQueueCount() > 0) void syncOfflineWork();
     return () => {
@@ -316,12 +287,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       if (!tokenStorage.getToken()) return;
       try {
-        const refreshedToken = await refreshToken();
-        saveOfflineSession(refreshedToken, user);
+        const refreshedToken = await refreshRememberedFieldToken();
+        if (refreshedToken) saveOfflineSession(refreshedToken, user);
       } catch {
-        // refreshToken clears the short-lived token on failure. Restore the
-        // remembered token so cached reads and queued cash work remain
-        // available offline; the next successful online login replaces it.
+        // Restore the remembered token so cached reads and queued cash work
+        // remain available; the next reconnect attempt retries silently.
         const remembered = loadOfflineSession();
         if (remembered) tokenStorage.setToken(remembered.access_token);
       }
