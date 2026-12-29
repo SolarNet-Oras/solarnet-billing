@@ -143,44 +143,33 @@ const isCompletedTicket = (ticket: Ticket) => ['closed', 'registered'].includes(
 
 function TechnicianAvatar({ ticket }: { ticket: Ticket }) {
   const technician = ticket.assigned_technician;
-  if (!technician) return null;
-
-  const initials = technician.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join('');
+  if (!technician?.profile_photo_url) return null;
 
   return (
-    <span
-      className="solar-profile-avatar inline-grid h-7 w-7 aspect-square shrink-0 place-items-center overflow-hidden rounded-full border-2 border-background bg-primary/10 text-[10px] font-bold text-primary ring-1 ring-primary/20"
+    <img
+      src={technician.profile_photo_url}
+      alt={technician.name}
+      className="ticket-technician-photo h-7 w-7 aspect-square shrink-0 rounded-lg object-cover ring-1 ring-primary/20"
       title={`${technician.name}${ticket.seen_by_current_user ? ' · Seen by you' : ''}`}
       aria-label={`Processed by ${technician.name}`}
-    >
-      {technician.profile_photo_url
-        ? <img src={technician.profile_photo_url} alt="" className="solar-profile-avatar-image h-full w-full aspect-square rounded-full object-cover" />
-        : initials}
-    </span>
+    />
   );
 }
 
 function SeenByAvatars({ ticket }: { ticket: Ticket }) {
   const viewers = ticket.seen_by || [];
   if (!viewers.length) return null;
+  const photoViewers = viewers.filter((viewer) => Boolean(viewer.profile_photo_url));
 
   return (
     <span className="inline-flex items-center gap-1" title={`Seen by ${viewers.map((viewer) => viewer.name).join(', ')}`} aria-label={`Seen by ${viewers.map((viewer) => viewer.name).join(', ')}`}>
       <span className="text-[10px] font-medium text-muted-foreground">Seen</span>
       <span className="inline-flex -space-x-1">
-        {viewers.slice(0, 4).map((viewer) => {
-          const initials = viewer.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
-          return <span key={viewer.id} className="solar-profile-avatar inline-grid h-6 w-6 aspect-square place-items-center overflow-hidden rounded-full border-2 border-background bg-primary/10 text-[9px] font-bold text-primary ring-1 ring-primary/20" title={`${viewer.name}${viewer.seen_at ? ` · ${new Date(viewer.seen_at).toLocaleString('en-PH')}` : ''}`}>
-            {viewer.profile_photo_url ? <img src={viewer.profile_photo_url} alt="" className="solar-profile-avatar-image h-full w-full aspect-square rounded-full object-cover" /> : initials}
-          </span>;
+        {photoViewers.slice(0, 4).map((viewer) => {
+          return <img key={viewer.id} src={viewer.profile_photo_url!} alt={viewer.name} className="ticket-technician-photo h-6 w-6 aspect-square rounded-lg object-cover ring-1 ring-primary/20" title={`${viewer.name}${viewer.seen_at ? ` · ${new Date(viewer.seen_at).toLocaleString('en-PH')}` : ''}`} />;
         })}
       </span>
-      {viewers.length > 4 && <span className="text-[10px] text-muted-foreground">+{viewers.length - 4}</span>}
+      {photoViewers.length > 4 && <span className="text-[10px] text-muted-foreground">+{photoViewers.length - 4}</span>}
     </span>
   );
 }
@@ -533,7 +522,7 @@ export default function TechnicianDashboardPage({ dedicatedTab }: TechnicianDash
         const repairForm = repairForms[ticket.id] || emptyRepairForm;
         const busy = ticketBusy === ticket.id;
         return <article key={ticket.id} className="technician-ticket-card rounded-xl border bg-card p-3 shadow-sm">
-          <div className="flex flex-col justify-between gap-2 sm:flex-row"><div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5"><p className="text-xs font-bold text-primary">{ticket.ticket_number}</p><span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold">{ticket.referral ? 'INSTALLATION' : ticket.ticket_type === 'installation' ? 'INSTALLATION' : ticket.ticket_type.toUpperCase()}</span><span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"><span>{label(ticket.workflow_status)}</span><TechnicianAvatar ticket={ticket} />{ticket.workflow_status === 'unclaimed' && <SeenByAvatars ticket={ticket} />}</span></div><h2 className="mt-1 truncate font-semibold" title={ticket.subject}>{ticket.subject}</h2></div><div className="shrink-0 text-[10px] text-muted-foreground sm:text-right"><p>{new Date(ticket.created_at).toLocaleDateString('en-PH')}</p><p>{new Date(ticket.created_at).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' })}</p></div></div>
+          <div className="flex flex-col justify-between gap-2 sm:flex-row"><div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5"><p className="text-xs font-bold text-primary">{ticket.ticket_number}</p><span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold">{ticket.referral ? 'INSTALLATION' : ticket.ticket_type === 'installation' ? 'INSTALLATION' : ticket.ticket_type.toUpperCase()}</span><span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary"><span>{label(ticket.workflow_status)}</span><TechnicianAvatar ticket={ticket} /><SeenByAvatars ticket={ticket} /></span></div><h2 className="mt-1 truncate font-semibold" title={ticket.subject}>{ticket.subject}</h2></div><div className="shrink-0 text-[10px] text-muted-foreground sm:text-right"><p>{new Date(ticket.created_at).toLocaleDateString('en-PH')}</p><p>{new Date(ticket.created_at).toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' })}</p></div></div>
           <div className="technician-ticket-meta mt-2 grid gap-1 rounded-lg bg-muted/40 px-3 py-2 text-xs sm:grid-cols-3"><p className="truncate"><strong>Client:</strong> {ticket.referral?.prospect_name || ticket.customer?.full_name || 'No client'}</p><p className="truncate"><strong>Address:</strong> {ticket.referral?.address || ticket.customer?.address || 'No address'}</p><p><strong>Priority:</strong> <span className="capitalize">{ticket.priority}</span></p></div>
           {ticket.description && <details className="mt-2 rounded-lg border border-border/70 px-3 py-2 text-xs"><summary className="cursor-pointer font-semibold">View request details</summary><p className="mt-2 whitespace-pre-line text-muted-foreground">{ticket.description}</p></details>}
 

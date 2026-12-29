@@ -358,6 +358,57 @@ function MonthEndSummary({ report }: { report: FinancialReport }): React.JSX.Ele
   </section>;
 }
 
+function FinancialReportCharts({ report }: { report: FinancialReport }): React.JSX.Element {
+  const flowRows = [
+    { label: 'Collected', value: report.payments.total_collected, color: 'fill-emerald-500' },
+    { label: 'Expenses + fees', value: report.profit.operating_expenses, color: 'fill-amber-500' },
+    { label: 'External outflows', value: report.paymongo_outflows.external_expense_total, color: 'fill-violet-500' },
+    { label: 'Net result', value: report.profit.operating_profit, color: report.profit.operating_profit < 0 ? 'fill-red-500' : 'fill-sky-500' },
+  ];
+  const flowScale = Math.max(1, ...flowRows.map((row) => Math.abs(row.value)));
+  const channelRows = [
+    { label: 'Cash', value: report.payments.cash_total, color: 'bg-emerald-500' },
+    { label: 'PayMongo', value: report.payments.paymongo_gross, color: 'bg-violet-500' },
+    { label: 'Other', value: report.payments.other_collections, color: 'bg-sky-500' },
+  ];
+  const channelTotal = Math.max(1, channelRows.reduce((sum, row) => sum + Math.max(0, row.value), 0));
+  const expenseRows = [...report.expenses.breakdown].sort((a, b) => b.amount - a.amount).slice(0, 6);
+  const expenseScale = Math.max(1, ...expenseRows.map((row) => row.amount));
+
+  return <section className="mt-4 grid gap-4 lg:grid-cols-2" aria-label="Financial report charts">
+    <article className="rounded-xl border border-border bg-background p-3">
+      <div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold text-foreground">Flow comparison</h3><p className="mt-1 text-xs text-muted-foreground">Verified totals for the selected reporting period.</p></div><ChartNoAxesCombined className="h-4 w-4 text-primary" /></div>
+      <svg className="mt-3 h-auto w-full" viewBox="0 0 520 190" role="img" aria-label="Collected, expenses, external outflows, and net result comparison">
+        {flowRows.map((row, index) => {
+          const y = 16 + index * 42;
+          const barWidth = Math.max(4, (Math.abs(row.value) / flowScale) * 270);
+          const valueLabel = row.value < 0 ? `−${formatPHP(Math.abs(row.value))}` : formatPHP(row.value);
+          return <g key={row.label}>
+            <text x="0" y={y + 12} className="fill-muted-foreground text-[11px]">{row.label}</text>
+            <rect x="132" y={y} width="270" height="18" rx="5" className="fill-muted" />
+            <rect x="132" y={y} width={barWidth} height="18" rx="5" className={row.color} />
+            <text x="414" y={y + 13} className="fill-foreground text-[11px] font-semibold">{valueLabel}</text>
+          </g>;
+        })}
+      </svg>
+      <p className="mt-1 text-[11px] text-muted-foreground">Bar lengths use the largest absolute value in this report as the scale.</p>
+    </article>
+
+    <article className="rounded-xl border border-border bg-background p-3">
+      <div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold text-foreground">Collections by channel</h3><p className="mt-1 text-xs text-muted-foreground">Gross received amounts before provider fees.</p></div><WalletCards className="h-4 w-4 text-primary" /></div>
+      <div className="mt-4 flex h-5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Collections by payment channel">
+        {channelRows.map((row) => <span key={row.label} className={row.color} style={{ width: `${(Math.max(0, row.value) / channelTotal) * 100}%` }} title={`${row.label}: ${formatPHP(row.value)}`} />)}
+      </div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-3">{channelRows.map((row) => <div key={row.label} className="rounded-lg border border-border p-2"><div className="flex items-center gap-1.5 text-xs text-muted-foreground"><i className={`h-2 w-2 rounded-full ${row.color}`} />{row.label}</div><p className="mt-1 font-bold text-foreground">{formatPHP(row.value)}</p><p className="text-[11px] text-muted-foreground">{((Math.max(0, row.value) / channelTotal) * 100).toFixed(1)}% of collections</p></div>)}</div>
+    </article>
+
+    <article className="rounded-xl border border-border bg-background p-3 lg:col-span-2">
+      <div className="flex items-start justify-between gap-3"><div><h3 className="font-semibold text-foreground">Top expense categories</h3><p className="mt-1 text-xs text-muted-foreground">Largest verified expense categories; remaining categories stay in the detailed table below.</p></div><ReceiptText className="h-4 w-4 text-primary" /></div>
+      {expenseRows.length ? <div className="mt-4 space-y-3">{expenseRows.map((row) => <div key={row.category} className="grid grid-cols-[minmax(7rem,10rem)_1fr_auto] items-center gap-2 text-xs"><span className="truncate text-foreground" title={row.category}>{row.category}</span><div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-amber-500" style={{ width: `${Math.max(2, (row.amount / expenseScale) * 100)}%` }} /></div><span className="text-right font-semibold text-foreground">{formatPHP(row.amount)}</span></div>)}</div> : <p className="mt-4 rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">No expense categories were recorded for this period.</p>}
+    </article>
+  </section>;
+}
+
 function FinancialReportDialog({ report, onClose, onChanged }: { report: FinancialReport; onClose: () => void; onChanged: () => void }): React.JSX.Element {
   const [transferRowId, setTransferRowId] = useState<string | null>(null);
   const [transferDestination, setTransferDestination] = useState<'bpi' | 'landbank'>('bpi');
@@ -403,6 +454,7 @@ function FinancialReportDialog({ report, onClose, onChanged }: { report: Financi
       <header className="flex items-start justify-between gap-3 border-b border-border p-4 sm:p-5"><div><div className="flex items-center gap-2"><FileText className="h-5 w-5 text-primary" /><h2 id="financial-report-title" className="text-lg font-bold text-foreground">Financial report · {report.period.month}</h2></div><p className="mt-1 text-sm text-muted-foreground">Read-only month-end view of collections, expenses, salaries, advances, and PayMongo outflows.</p><p className="mt-1 text-xs text-muted-foreground">Generated {formatAnomalyDate(report.generated_at)} · {report.period.timezone}</p></div><div className="flex shrink-0 gap-2"><button type="button" onClick={printReport} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground"><Download className="h-3.5 w-3.5" />Download PDF</button><button type="button" onClick={onClose} aria-label="Close report" className="rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-5 w-5" /></button></div></header>
       <div className="overflow-auto p-4 sm:p-5">
         <MonthEndSummary report={report} />
+        <FinancialReportCharts report={report} />
         <SalaryTotalsSection salaries={report.salaries} />
         <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(18rem,.75fr)]"><section className="rounded-xl border border-border bg-background p-3"><h3 className="font-semibold text-foreground">Bird’s-eye view</h3><p className={`mt-1 text-sm font-bold ${resultClass}`}>{report.birdseye.headline}</p><dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2"><div><dt className="text-muted-foreground">Revenue</dt><dd className="font-bold text-foreground">{formatPHP(report.profit.revenue)}</dd></div><div><dt className="text-muted-foreground">Operating expenses + fees</dt><dd className="font-bold text-foreground">{formatPHP(report.profit.operating_expenses)}</dd></div><div><dt className="text-muted-foreground">PayMongo outflows</dt><dd className="font-bold text-foreground">{formatPHP(report.paymongo_outflows.total)}<span className="block text-[11px] font-normal text-muted-foreground">External expenses {formatPHP(report.paymongo_outflows.external_expense_total)} · Internal transfers {formatPHP(report.paymongo_outflows.internal_transfer_total)}</span></dd></div><div><dt className="text-muted-foreground">Cash movement after external outflows</dt><dd className={`font-bold ${report.profit.cash_movement_after_paymongo_outflows < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{formatPHP(report.profit.cash_movement_after_paymongo_outflows)}</dd></div></dl><ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{report.birdseye.improvements.map((item) => <li key={item}>{item}</li>)}</ul></section><section className="rounded-xl border border-border bg-background p-3"><h3 className="font-semibold text-foreground">Daily movement</h3><FinanceMetricsGraph metrics={report.daily_metrics} /></section></div>
         <ReportSection title="Payments received" total={formatPHP(report.payments.total_collected)}><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="bg-muted text-muted-foreground"><tr><th className="p-2">Date</th><th className="p-2">Channel / customer</th><th className="p-2">Invoice</th><th className="p-2">Method</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">Fee</th><th className="p-2 text-right">Net</th></tr></thead><tbody>{report.payments.rows.length ? report.payments.rows.map((row, index) => <tr key={`${row.payment_number}-${index}`} className="border-t border-border"><td className="p-2 text-muted-foreground">{formatAnomalyDate(row.date)}</td><td className="p-2"><b className="text-foreground">{row.channel === 'paymongo' ? 'PayMongo' : row.channel === 'cash' ? 'Cash' : row.channel.replaceAll('_', ' ')}</b><span className="block text-muted-foreground">{row.customer_name || 'Customer unavailable'} · {row.account_number || '—'}</span></td><td className="p-2 text-muted-foreground">{row.invoice_number || row.payment_number || '—'}</td><td className="p-2 uppercase text-muted-foreground">{row.method || row.channel}</td><td className="p-2 text-right font-semibold text-foreground">{formatPHP(row.amount)}</td><td className="p-2 text-right text-red-600 dark:text-red-400">{row.fee ? `−${formatPHP(row.fee)}` : '—'}</td><td className="p-2 text-right font-semibold text-emerald-600 dark:text-emerald-400">{formatPHP(row.net)}</td></tr>) : <tr><td colSpan={7} className="p-4 text-center text-muted-foreground">No payments recorded for this month.</td></tr>}</tbody></table></div></ReportSection>

@@ -70,31 +70,23 @@ const ReferralTag: React.FC<{ ticket: Ticket; compact?: boolean }> = ({ ticket, 
 
 const TechnicianAvatar: React.FC<{ ticket: Ticket; size?: 'compact' | 'large' }> = ({ ticket, size = 'compact' }) => {
   const technician = ticket.assigned_technician;
-  if (!technician) return null;
-
-  const initials = technician.name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join('');
+  if (!technician?.profile_photo_url) return null;
 
   return (
-    <span
-      className={`solar-profile-avatar inline-grid aspect-square shrink-0 place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 font-bold text-blue-800 shadow-sm ${size === 'large' ? 'h-9 w-9 text-xs ring-2 ring-blue-200' : 'h-6 w-6 text-[9px]'}`}
+    <img
+      src={technician.profile_photo_url}
+      alt={technician.name}
+      className={`ticket-technician-photo aspect-square shrink-0 object-cover shadow-sm ${size === 'large' ? 'h-9 w-9 rounded-lg ring-2 ring-blue-200' : 'h-6 w-6 rounded-md'}`}
       title={`Processed by ${technician.name}${ticket.seen_by_current_user ? ' · Seen by you' : ''}`}
       aria-label={`Processed by ${technician.name}`}
-    >
-      {technician.profile_photo_url
-        ? <img src={technician.profile_photo_url} alt="" className="solar-profile-avatar-image h-full w-full aspect-square rounded-full object-cover" />
-        : initials}
-    </span>
+    />
   );
 };
 
-const SeenByAvatars: React.FC<{ ticket: Ticket; compact?: boolean }> = ({ ticket, compact = false }) => {
+const SeenByAvatars: React.FC<{ ticket: Ticket; compact?: boolean; showEmpty?: boolean }> = ({ ticket, compact = false, showEmpty = false }) => {
   const viewers = ticket.seen_by || [];
-  if (!viewers.length) return null;
+  if (!viewers.length) return showEmpty ? <span className="text-[10px] font-medium text-gray-400 dark:text-slate-500">Not seen</span> : null;
+  const photoViewers = viewers.filter((viewer) => Boolean(viewer.profile_photo_url));
 
   return (
     <span
@@ -104,22 +96,19 @@ const SeenByAvatars: React.FC<{ ticket: Ticket; compact?: boolean }> = ({ ticket
     >
       <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-medium text-gray-500`}>Seen</span>
       <span className="inline-flex -space-x-1">
-        {viewers.slice(0, 4).map((viewer) => {
-          const initials = viewer.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
+        {photoViewers.slice(0, 4).map((viewer) => {
           return (
-            <span
+            <img
               key={viewer.id}
-              className={`solar-profile-avatar inline-grid aspect-square place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 font-bold text-blue-800 shadow-sm ${compact ? 'h-5 w-5 text-[8px]' : 'h-6 w-6 text-[9px]'}`}
+              src={viewer.profile_photo_url!}
+              alt={viewer.name}
+              className={`ticket-technician-photo aspect-square object-cover shadow-sm ${compact ? 'h-5 w-5 rounded-md' : 'h-6 w-6 rounded-lg'}`}
               title={`${viewer.name}${viewer.seen_at ? ` · ${new Date(viewer.seen_at).toLocaleString('en-PH')}` : ''}`}
-            >
-              {viewer.profile_photo_url
-                ? <img src={viewer.profile_photo_url} alt="" className="solar-profile-avatar-image h-full w-full aspect-square rounded-full object-cover" />
-                : initials}
-            </span>
+            />
           );
         })}
       </span>
-      {viewers.length > 4 && <span className="text-[10px] text-gray-500">+{viewers.length - 4}</span>}
+      {photoViewers.length > 4 && <span className="text-[10px] text-gray-500">+{photoViewers.length - 4}</span>}
     </span>
   );
 };
@@ -793,7 +782,7 @@ const TicketsPage: React.FC = () => {
                           {getStatusBadge(ticket.workflow_status || ticket.status)}
                           {ticket.workflow_status !== 'unclaimed' && <TechnicianAvatar ticket={ticket} size="large" />}
                         </div>
-                        {ticket.workflow_status === 'unclaimed' && <SeenByAvatars ticket={ticket} compact />}
+                        <SeenByAvatars ticket={ticket} compact showEmpty />
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">

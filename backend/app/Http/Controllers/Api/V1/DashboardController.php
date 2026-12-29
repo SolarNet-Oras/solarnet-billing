@@ -111,10 +111,10 @@ class DashboardController extends Controller
      * Record that the technician opened the My Tickets workspace.
      *
      * The dashboard lists both tickets assigned to the technician and work
-     * that is still available to claim. Marking the whole active list here
-     * keeps the card click as the audit event and lets administrators see the
-     * technician's profile in the ticket's Seen by history without requiring
-     * a separate request for every row.
+     * that is still available to claim. Marking the whole visible list here,
+     * including completed history, keeps the card click as the audit event and
+     * lets administrators see the technician's profile in the ticket's Seen by
+     * history without requiring a separate request for every row.
      */
     public function markTechnicianTicketsSeen(Request $request): JsonResponse
     {
@@ -132,7 +132,6 @@ class DashboardController extends Controller
                             });
                     });
             })
-            ->whereNotIn('workflow_status', ['closed', 'registered'])
             ->get(['id']);
 
         foreach ($tickets as $ticket) {
