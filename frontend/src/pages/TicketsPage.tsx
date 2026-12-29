@@ -68,7 +68,7 @@ const ReferralTag: React.FC<{ ticket: Ticket; compact?: boolean }> = ({ ticket, 
   );
 };
 
-const TechnicianAvatar: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
+const TechnicianAvatar: React.FC<{ ticket: Ticket; size?: 'compact' | 'large' }> = ({ ticket, size = 'compact' }) => {
   const technician = ticket.assigned_technician;
   if (!technician) return null;
 
@@ -81,7 +81,7 @@ const TechnicianAvatar: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
 
   return (
     <span
-      className="solar-profile-avatar inline-grid h-7 w-7 aspect-square shrink-0 place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 text-[10px] font-bold text-blue-800 shadow-sm"
+      className={`solar-profile-avatar inline-grid aspect-square shrink-0 place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 font-bold text-blue-800 shadow-sm ${size === 'large' ? 'h-9 w-9 text-xs ring-2 ring-blue-200' : 'h-6 w-6 text-[9px]'}`}
       title={`Processed by ${technician.name}${ticket.seen_by_current_user ? ' · Seen by you' : ''}`}
       aria-label={`Processed by ${technician.name}`}
     >
@@ -92,24 +92,24 @@ const TechnicianAvatar: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
   );
 };
 
-const SeenByAvatars: React.FC<{ ticket: Ticket }> = ({ ticket }) => {
+const SeenByAvatars: React.FC<{ ticket: Ticket; compact?: boolean }> = ({ ticket, compact = false }) => {
   const viewers = ticket.seen_by || [];
   if (!viewers.length) return null;
 
   return (
     <span
-      className="inline-flex items-center gap-1"
+      className={`inline-flex items-center gap-1 ${compact ? 'rounded-full bg-slate-50 px-1.5 py-0.5 dark:bg-slate-800' : ''}`}
       title={`Seen by ${viewers.map((viewer) => viewer.name).join(', ')}`}
       aria-label={`Seen by ${viewers.map((viewer) => viewer.name).join(', ')}`}
     >
-      <span className="text-[10px] font-medium text-gray-500">Seen</span>
+      <span className={`${compact ? 'text-[9px]' : 'text-[10px]'} font-medium text-gray-500`}>Seen</span>
       <span className="inline-flex -space-x-1">
         {viewers.slice(0, 4).map((viewer) => {
           const initials = viewer.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
           return (
             <span
               key={viewer.id}
-              className="solar-profile-avatar inline-grid h-6 w-6 aspect-square place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 text-[9px] font-bold text-blue-800 shadow-sm"
+              className={`solar-profile-avatar inline-grid aspect-square place-items-center overflow-hidden rounded-full border-2 border-white bg-blue-100 font-bold text-blue-800 shadow-sm ${compact ? 'h-5 w-5 text-[8px]' : 'h-6 w-6 text-[9px]'}`}
               title={`${viewer.name}${viewer.seen_at ? ` · ${new Date(viewer.seen_at).toLocaleString('en-PH')}` : ''}`}
             >
               {viewer.profile_photo_url
@@ -788,10 +788,12 @@ const TicketsPage: React.FC = () => {
                       {getPriorityBadge(ticket.priority)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        {getStatusBadge(ticket.workflow_status || ticket.status)}
-                        <TechnicianAvatar ticket={ticket} />
-                        <SeenByAvatars ticket={ticket} />
+                      <div className="flex min-w-[126px] flex-col items-start gap-1.5">
+                        <div className="flex items-center gap-2">
+                          {getStatusBadge(ticket.workflow_status || ticket.status)}
+                          {ticket.workflow_status !== 'unclaimed' && <TechnicianAvatar ticket={ticket} size="large" />}
+                        </div>
+                        {ticket.workflow_status === 'unclaimed' && <SeenByAvatars ticket={ticket} compact />}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
