@@ -40,6 +40,7 @@ import customerPortalService, { type CompanyBranding } from '@/services/customer
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
+  mobileMode?: boolean;
 }
 
 interface NavItem {
@@ -84,7 +85,7 @@ const navItems: NavItem[] = [
   { name: 'Settings', path: '/settings', icon: Settings, permission: 'view-settings' },
 ];
 
-export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose, mobileMode = false }) => {
   const location = useLocation();
   const { user } = useAuth();
   const { theme, resolvedTheme, toggleTheme } = useTheme();
@@ -112,12 +113,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
   return (
     <>
-      {isOpen && <div className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] lg:hidden" onClick={onClose} />}
+      {isOpen && <div className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] ${mobileMode ? '' : 'lg:hidden'}`} onClick={onClose} />}
 
       <aside
-        className={`fixed top-0 left-0 z-50 flex h-full w-[min(18rem,calc(100vw-1rem))] flex-col border-r border-border bg-card shadow-2xl transition-transform duration-300 ease-in-out lg:w-64 lg:shadow-none ${
+        className={`fixed top-0 left-0 z-50 flex h-full w-[min(18rem,calc(100vw-1rem))] flex-col border-r border-border bg-card shadow-2xl transition-transform duration-300 ease-in-out ${mobileMode ? '' : 'lg:w-64 lg:shadow-none'} ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
-        } lg:fixed lg:translate-x-0`}
+        } ${mobileMode ? '' : 'lg:translate-x-0'}`}
       >
         <div className="flex h-16 items-center justify-between border-b border-border px-4">
           <Link to="/dashboard" className="flex min-w-0 items-center gap-3">

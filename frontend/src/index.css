@@ -535,6 +535,44 @@ button[data-api-loading="true"]::before {
   .security-flow-label { display: none; }
 }
 
+/*
+ * Chrome/Android "Desktop site" can expose a wide CSS viewport even though a
+ * collector or technician is holding a phone. DashboardLayout marks that
+ * device with data-solar-field-mobile so the field workspace keeps the same
+ * compact, touch-friendly layout as the normal mobile viewport.
+ */
+html[data-solar-field-mobile='true'] [class*='sm:grid-cols-'],
+html[data-solar-field-mobile='true'] [class*='md:grid-cols-'],
+html[data-solar-field-mobile='true'] [class*='lg:grid-cols-'],
+html[data-solar-field-mobile='true'] [class*='xl:grid-cols-'] {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+html[data-solar-field-mobile='true'] [class~='sm:flex-row'],
+html[data-solar-field-mobile='true'] [class~='md:flex-row'],
+html[data-solar-field-mobile='true'] [class~='lg:flex-row'] {
+  flex-direction: column !important;
+}
+
+html[data-solar-field-mobile='true'] [class*='sm:w-'],
+html[data-solar-field-mobile='true'] [class*='md:w-'],
+html[data-solar-field-mobile='true'] [class*='lg:w-'] {
+  width: 100% !important;
+}
+
+html[data-solar-field-mobile='true'] [class~='md:hidden'],
+html[data-solar-field-mobile='true'] [class~='lg:hidden'],
+html[data-solar-field-mobile='true'] [class~='xl:hidden'] {
+  display: block !important;
+}
+
+html[data-solar-field-mobile='true'] [class~='hidden'][class~='md:block'],
+html[data-solar-field-mobile='true'] [class~='hidden'][class~='md:flex'],
+html[data-solar-field-mobile='true'] [class~='hidden'][class~='lg:block'],
+html[data-solar-field-mobile='true'] [class~='hidden'][class~='lg:flex'] {
+  display: none !important;
+}
+
 /* Public invoice checkout is deliberately light and high-contrast regardless
    of the staff dashboard theme stored on the same browser. */
 html.dark .invoice-quick-pay-card,

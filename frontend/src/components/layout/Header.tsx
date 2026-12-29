@@ -6,9 +6,10 @@ interface HeaderProps {
   onMenuClick: () => void;
   title?: string;
   subtitle?: string;
+  mobileMode?: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onMenuClick, title = 'Network Operations Center', subtitle }) => {
+export const Header: React.FC<HeaderProps> = ({ onMenuClick, title = 'Network Operations Center', subtitle, mobileMode = false }) => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -62,7 +63,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick, title = 'Network Op
           <button
             type="button"
             onClick={onMenuClick}
-            className="rounded-lg p-2 text-foreground transition-colors hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-primary lg:hidden"
+            className={`rounded-lg p-2 text-foreground transition-colors hover:bg-secondary focus:outline-none focus:ring-2 focus:ring-primary ${mobileMode ? '' : 'lg:hidden'}`}
             aria-label="Open navigation"
           >
             <svg className="h-5 w-5 sm:h-6 sm:w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -72,7 +73,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick, title = 'Network Op
 
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold leading-tight text-foreground sm:text-base">{title}</h2>
-            {subtitle && <p className="mt-0.5 hidden max-w-xl truncate text-xs text-muted-foreground sm:block">{subtitle}</p>}
+            {subtitle && <p className={`mt-0.5 max-w-xl truncate text-xs text-muted-foreground ${mobileMode ? 'hidden' : 'hidden sm:block'}`}>{subtitle}</p>}
           </div>
         </div>
 
@@ -107,7 +108,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick, title = 'Network Op
                 menuOpen ? 'visible scale-100 opacity-100' : 'invisible scale-95 opacity-0'
               }`}
             >
-              <div className="border-b border-border px-3 py-2 md:hidden">
+              <div className={`${mobileMode ? '' : 'md:hidden'} border-b border-border px-3 py-2`}>
                 <p className="truncate text-sm font-medium text-foreground">{user?.name}</p>
                 <p className="truncate text-xs text-muted-foreground">{roleLabel}</p>
               </div>
