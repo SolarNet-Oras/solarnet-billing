@@ -83,6 +83,34 @@ interface DashboardMetrics {
   client_monitor: ClientMonitor[];
 }
 
+type DashboardDeltaKey =
+  | 'total_subscribers'
+  | 'paid_invoices'
+  | 'unpaid_invoices'
+  | 'partial_invoices'
+  | 'active_subscribers'
+  | 'suspended_subscribers'
+  | 'expired_subscribers'
+  | 'due_today'
+  | 'overdue_invoices'
+  | 'collectible'
+  | 'total_collected'
+  | 'disconnected_collectible'
+  | 'previous_collectible'
+  | 'overall_collectible'
+  | 'collection_rate';
+
+const DASHBOARD_DELTA_KEYS: DashboardDeltaKey[] = [
+  'total_subscribers', 'paid_invoices', 'unpaid_invoices', 'partial_invoices',
+  'active_subscribers', 'suspended_subscribers', 'expired_subscribers',
+  'due_today', 'overdue_invoices', 'collectible', 'total_collected',
+  'disconnected_collectible', 'previous_collectible', 'overall_collectible',
+  'collection_rate',
+];
+
+const dashboardMetricValue = (metrics: DashboardMetrics | null, key: DashboardDeltaKey): number =>
+  Number(metrics?.[key] ?? 0);
+
 interface CollectorCollectibleClient {
   customer_id: string;
   full_name: string | null;
@@ -134,6 +162,15 @@ const emptyCollectorApplication = { full_name: '', email: '', contact_number: ''
 
 const peso = (value: number): string =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 }).format(value);
+
+const formatDashboardDelta = (value: number, format: 'count' | 'peso' | 'percent'): string => {
+  const rounded = Math.round(value * 10) / 10;
+  const sign = rounded < 0 ? '-' : '+';
+  const absolute = Math.abs(rounded);
+  if (format === 'peso') return `${sign}${peso(absolute)}`;
+  if (format === 'percent') return `${sign}${absolute.toFixed(1)}%`;
+  return `${sign}${Number.isInteger(absolute) ? absolute : absolute.toFixed(1)}`;
+};
 
 const COLLECTION_INCENTIVE_TIERS = [
   { threshold: 70, amount: 1000 },
@@ -263,13 +300,14 @@ const UsageSpeedGauge = ({
   </article>;
 };
 
-const MetricTile = ({ label, value, Icon, tone }: { label: string; value: string | number; Icon: LucideIcon; tone: string }) => (
+const MetricTile = ({ label, value, Icon, tone, change = 0, changeFormat = 'count' }: { label: string; value: string | number; Icon: LucideIcon; tone: string; change?: number; changeFormat?: 'count' | 'peso' | 'percent' }) => (
   <div className="group relative overflow-hidden rounded-md border border-border/70 bg-card p-2 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
     <div className={`absolute -right-5 -top-5 h-16 w-16 rounded-full opacity-20 blur-2xl ${tone}`} />
     <div className="relative flex items-start justify-between gap-3">
       <div>
         <p className="text-[8px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{label}</p>
         <p className="mt-0.5 text-base font-bold tracking-tight text-foreground tabular-nums">{value}</p>
+        <p className={`mt-0.5 text-[8px] font-semibold tabular-nums ${change > 0 ? 'text-emerald-600 dark:text-emerald-400' : change < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`} title="Change since the previous live sync">{formatDashboardDelta(change, changeFormat)} since last sync</p>
       </div>
       <div className={`flex h-6 w-6 items-center justify-center rounded-md text-white shadow-md ${tone}`}>
         <Icon className="h-3 w-3" strokeWidth={2.25} />
@@ -289,8 +327,11 @@ const NewDashboardPageContent: React.FC = () => {
   // even when `collector` is present in the secondary role list.
   const hasCollectionAdminRole = dashboardRoles.some((role) => ['super_admin', 'admin', 'office_admin', 'cashier', 'accounting'].includes(role));
   const collector = dashboardRoles.includes('collector') && !hasCollectionAdminRole;
-  const [metrics, setMetrics] = useState<DashboardMetrics | null>(() => loadOfflineWorkspaceSnapshot<DashboardMetrics>(collector ? 'collector-dashboard-metrics' : 'admin-dashboard-metrics'));
-  const [loading, setLoading] = useState(() => !loadOfflineWorkspaceSnapshot<DashboardMetrics>(collector ? 'collector-dashboard-metrics' : 'admin-dashboard-metrics'));
+  const initialMetricsSnapshot = loadOfflineWorkspaceSnapshot<DashboardMetrics>(collector ? 'collector-dashboard-metrics' : 'admin-dashboard-metrics');
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(initialMetricsSnapshot);
+  const previousMetricsRef = useRef<DashboardMetrics | null>(initialMetricsSnapshot);
+  const [metricDeltas, setMetricDeltas] = useState<Partial<Record<DashboardDeltaKey, number>>>({});
+  const [loading, setLoading] = useState(() => !initialMetricsSnapshot);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState('');
   const [clientMonitor, setClientMonitor] = useState<ClientMonitor[]>([]);
@@ -320,6 +361,17 @@ const NewDashboardPageContent: React.FC = () => {
   const [applicationBusy, setApplicationBusy] = useState(false);
   const monitorRequestInFlight = useRef(false);
 
+  const applyMetrics = useCallback((nextMetrics: DashboardMetrics): void => {
+    const previous = previousMetricsRef.current ?? nextMetrics;
+    const nextDeltas = DASHBOARD_DELTA_KEYS.reduce<Partial<Record<DashboardDeltaKey, number>>>((deltas, key) => {
+      deltas[key] = dashboardMetricValue(nextMetrics, key) - dashboardMetricValue(previous, key);
+      return deltas;
+    }, {});
+    previousMetricsRef.current = nextMetrics;
+    setMetricDeltas(nextDeltas);
+    setMetrics(nextMetrics);
+  }, []);
+
   const fetchMetrics = useCallback(async (manual = false): Promise<void> => {
     if (manual) setRefreshing(true);
     try {
@@ -338,10 +390,10 @@ const NewDashboardPageContent: React.FC = () => {
           collectible: overall.collectible || summary.total_collectibles || 0,
           total_collected: overall.total_collected || summary.total_collected || 0,
         };
-        setMetrics(nextMetrics);
+        applyMetrics(nextMetrics);
         saveOfflineWorkspaceSnapshot(collector ? 'collector-dashboard-metrics' : 'admin-dashboard-metrics', nextMetrics);
       } else {
-        setMetrics(overall);
+        applyMetrics(overall);
         saveOfflineWorkspaceSnapshot('admin-dashboard-metrics', overall);
       }
     } catch (error) {
@@ -353,11 +405,9 @@ const NewDashboardPageContent: React.FC = () => {
           const collected = Number(summary.total_collected ?? 0);
           const collectible = Number(summary.total_collectibles ?? 0);
           const rate = collected + collectible > 0 ? Number(((collected / (collected + collectible)) * 100).toFixed(1)) : 0;
-          setMetrics((current) => {
-            const next = { ...(current ?? {}), due_today: Number(summary.due_today ?? 0), overdue_invoices: Number(summary.overdue ?? 0), paid_invoices: Number(summary.paid_count ?? 0), unpaid_invoices: Number(summary.unpaid ?? 0), suspended_subscribers: Number(summary.suspended ?? 0), expired_subscribers: Number(summary.disconnected ?? 0), collectible, total_collected: collected, collection_rate: rate, collection_target_percentage: rate, billing_period: current?.billing_period ?? { month: '', label: 'current month', start: '', end: '', timezone: 'Asia/Manila' } } as DashboardMetrics;
-            saveOfflineWorkspaceSnapshot('collector-dashboard-metrics', next);
-            return next;
-          });
+          const next = { ...(previousMetricsRef.current ?? {}), due_today: Number(summary.due_today ?? 0), overdue_invoices: Number(summary.overdue ?? 0), paid_invoices: Number(summary.paid_count ?? 0), unpaid_invoices: Number(summary.unpaid ?? 0), suspended_subscribers: Number(summary.suspended ?? 0), expired_subscribers: Number(summary.disconnected ?? 0), collectible, total_collected: collected, collection_rate: rate, collection_target_percentage: rate, billing_period: previousMetricsRef.current?.billing_period ?? { month: '', label: 'current month', start: '', end: '', timezone: 'Asia/Manila' } } as DashboardMetrics;
+          applyMetrics(next);
+          saveOfflineWorkspaceSnapshot('collector-dashboard-metrics', next);
         } catch (fallbackError) {
           logger.error('Failed to fetch collector dashboard metrics', fallbackError);
         }
@@ -366,7 +416,7 @@ const NewDashboardPageContent: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [collector]);
+  }, [applyMetrics, collector]);
 
   const openCollectionFinancePopup = useCallback(async (kind: 'collectibles' | 'collected'): Promise<void> => {
     if (!collector) return;
@@ -538,6 +588,7 @@ const NewDashboardPageContent: React.FC = () => {
   const collectionRate = Math.min(100, Math.max(0, metrics?.collection_rate ?? 0));
   const overallCollectible = metrics?.overall_collectible
     ?? ((metrics?.collectible ?? 0) + (metrics?.previous_collectible ?? 0));
+  const metricDelta = (key: DashboardDeltaKey): number => metricDeltas[key] ?? 0;
   const incentiveClientCount = metrics?.total_subscribers && metrics.total_subscribers > 0
     ? metrics.total_subscribers
     : COLLECTION_INCENTIVE_BASELINE_CLIENTS;
@@ -640,18 +691,18 @@ const NewDashboardPageContent: React.FC = () => {
             <button type="button" onClick={() => fetchMetrics(true)} disabled={refreshing} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-70"><RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />Refresh data</button>
           </div>
            {!collector && <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-            <MetricTile label="All clients" value={metrics?.total_subscribers ?? 0} Icon={Users} tone="bg-primary" />
-            <MetricTile label={`Paid · ${metrics?.billing_period?.label ?? 'This month'}`} value={metrics?.paid_invoices ?? 0} Icon={CheckCircle2} tone="bg-emerald-500" />
-            <MetricTile label={`Unpaid · ${metrics?.billing_period?.label ?? 'This month'}`} value={metrics?.unpaid_invoices ?? 0} Icon={CircleAlert} tone="bg-rose-500" />
-            <MetricTile label={`Partial · ${metrics?.billing_period?.label ?? 'This month'}`} value={metrics?.partial_invoices ?? 0} Icon={CreditCard} tone="bg-amber-500" />
-            <MetricTile label="Active" value={metrics?.active_subscribers ?? 0} Icon={Wifi} tone="bg-cyan-500" />
-            <MetricTile label="Suspended" value={metrics?.suspended_subscribers ?? 0} Icon={ShieldCheck} tone="bg-orange-500" />
-            <MetricTile label="Disconnected" value={metrics?.expired_subscribers ?? 0} Icon={CircleOff} tone="bg-slate-600" />
-            <MetricTile label={`Collectible · ${metrics?.billing_period?.label ?? 'This month'}`} value={peso(metrics?.collectible ?? 0)} Icon={Banknote} tone="bg-violet-600" />
-            <MetricTile label="Disconnected collectibles · all months / years" value={peso(metrics?.disconnected_collectible ?? 0)} Icon={CircleOff} tone="bg-slate-700" />
-            <MetricTile label="Previous month collectibles · excluding disconnected" value={peso(metrics?.previous_collectible ?? 0)} Icon={Clock3} tone="bg-indigo-600" />
-            <MetricTile label="Overall collectibles · all months / years · excluding disconnected" value={peso(overallCollectible)} Icon={Banknote} tone="bg-fuchsia-600" />
-            <MetricTile label={`Collection rate · ${metrics?.billing_period?.label ?? 'current month'}`} value={`${collectionRate}%`} Icon={Gauge} tone="bg-emerald-600" />
+            <MetricTile label="All clients" value={metrics?.total_subscribers ?? 0} change={metricDelta('total_subscribers')} Icon={Users} tone="bg-primary" />
+            <MetricTile label={`Paid · ${metrics?.billing_period?.label ?? 'This month'}`} value={metrics?.paid_invoices ?? 0} change={metricDelta('paid_invoices')} Icon={CheckCircle2} tone="bg-emerald-500" />
+            <MetricTile label={`Unpaid · ${metrics?.billing_period?.label ?? 'This month'}`} value={metrics?.unpaid_invoices ?? 0} change={metricDelta('unpaid_invoices')} Icon={CircleAlert} tone="bg-rose-500" />
+            <MetricTile label={`Partial · ${metrics?.billing_period?.label ?? 'This month'}`} value={metrics?.partial_invoices ?? 0} change={metricDelta('partial_invoices')} Icon={CreditCard} tone="bg-amber-500" />
+            <MetricTile label="Active" value={metrics?.active_subscribers ?? 0} change={metricDelta('active_subscribers')} Icon={Wifi} tone="bg-cyan-500" />
+            <MetricTile label="Suspended" value={metrics?.suspended_subscribers ?? 0} change={metricDelta('suspended_subscribers')} Icon={ShieldCheck} tone="bg-orange-500" />
+            <MetricTile label="Disconnected" value={metrics?.expired_subscribers ?? 0} change={metricDelta('expired_subscribers')} Icon={CircleOff} tone="bg-slate-600" />
+            <MetricTile label={`Collectible · ${metrics?.billing_period?.label ?? 'This month'}`} value={peso(metrics?.collectible ?? 0)} change={metricDelta('collectible')} changeFormat="peso" Icon={Banknote} tone="bg-violet-600" />
+            <MetricTile label="Disconnected collectibles · all months / years" value={peso(metrics?.disconnected_collectible ?? 0)} change={metricDelta('disconnected_collectible')} changeFormat="peso" Icon={CircleOff} tone="bg-slate-700" />
+            <MetricTile label="Previous month collectibles · excluding disconnected" value={peso(metrics?.previous_collectible ?? 0)} change={metricDelta('previous_collectible')} changeFormat="peso" Icon={Clock3} tone="bg-indigo-600" />
+            <MetricTile label="Overall collectibles · all months / years · excluding disconnected" value={peso(overallCollectible)} change={metricDelta('overall_collectible')} changeFormat="peso" Icon={Banknote} tone="bg-fuchsia-600" />
+            <MetricTile label={`Collection rate · ${metrics?.billing_period?.label ?? 'current month'}`} value={`${collectionRate}%`} change={metricDelta('collection_rate')} changeFormat="percent" Icon={Gauge} tone="bg-emerald-600" />
            </div>}
              {collector && <div className="collector-summary-grid col-span-full grid min-w-0 grid-cols-2 gap-1 border-t border-border/60 pt-2 md:grid-cols-4 xl:grid-cols-9">{[
               ['Due today', metrics?.due_today ?? 0, 'bg-blue-600'],
@@ -672,8 +723,11 @@ const NewDashboardPageContent: React.FC = () => {
                const collectionRate = name === 'collection rate';
                const financePopup = name === 'total collectibles' ? 'collectibles' : name === 'total collected' ? 'collected' : null;
                const linked = !paid && !collectionRate && !financePopup;
+               const deltaKey: DashboardDeltaKey | null = name.startsWith('due today') ? 'due_today' : paid ? 'paid_invoices' : name === 'unpaid' ? 'unpaid_invoices' : name === 'overdue' ? 'overdue_invoices' : name === 'suspended' ? 'suspended_subscribers' : name === 'disconnected' ? 'expired_subscribers' : name === 'total collectibles' ? 'collectible' : name === 'total collected' ? 'total_collected' : collectionRate ? 'collection_rate' : null;
+               const deltaFormat = name.includes('collectibles') || name === 'total collected' ? 'peso' : collectionRate ? 'percent' : 'count';
+               const delta = deltaKey ? metricDelta(deltaKey) : 0;
                const query = name.startsWith('1st attempt') ? '?attempt=1' : name.startsWith('2nd attempt') ? '?attempt=2' : name.startsWith('3rd+ attempts') ? '?attempt=3' : name.startsWith('due today') ? '?due_today=1' : name === 'unpaid' ? '?filter=unpaid' : name === 'overdue' ? '?filter=overdue' : name === 'suspended' ? '?filter=suspended' : name === 'disconnected' ? '?filter=disconnected' : '';
-               return <button type="button" key={String(label)} disabled={!linked && !collectionRate && !financePopup} onClick={() => collectionRate ? setShowCollectionRatePopup(true) : financePopup ? void openCollectionFinancePopup(financePopup) : linked && navigate(`/remittances${query}`)} className={`collector-summary-card min-w-0 rounded-lg p-1 text-left text-white shadow-sm transition sm:p-1.5 ${linked || collectionRate || financePopup ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block truncate text-[7px] font-semibold uppercase tracking-wide text-white/80 sm:text-[9px]">{label}</span><strong className="mt-0.5 block truncate text-xs sm:text-base">{value}</strong><span className="collector-summary-hint mt-0.5 block truncate text-[7px] text-white/70 sm:text-[9px]">{collectionRate ? 'View incentive tiers' : financePopup ? 'View client list' : linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>;
+               return <button type="button" key={String(label)} disabled={!linked && !collectionRate && !financePopup} onClick={() => collectionRate ? setShowCollectionRatePopup(true) : financePopup ? void openCollectionFinancePopup(financePopup) : linked && navigate(`/remittances${query}`)} className={`collector-summary-card min-w-0 rounded-lg p-1 text-left text-white shadow-sm transition sm:p-1.5 ${linked || collectionRate || financePopup ? 'hover:-translate-y-0.5 hover:shadow-md' : 'cursor-default'} ${color}`}><span className="block truncate text-[7px] font-semibold uppercase tracking-wide text-white/80 sm:text-[9px]">{label}</span><strong className="mt-0.5 block truncate text-xs sm:text-base">{value}</strong><span className={`mt-0.5 block truncate text-[7px] font-semibold tabular-nums sm:text-[9px] ${delta > 0 ? 'text-emerald-100' : delta < 0 ? 'text-rose-100' : 'text-white/70'}`}>{formatDashboardDelta(delta, deltaFormat)} since last sync</span><span className="collector-summary-hint mt-0.5 block truncate text-[7px] text-white/70 sm:text-[9px]">{collectionRate ? 'View incentive tiers' : financePopup ? 'View client list' : linked ? 'Open collection desk' : 'Overall paid this month'}</span></button>;
              })}</div>}
          </section>
 
