@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle, ClipboardList, MapPin, Navigation, Search, UserPlus, Wrench } from 'lucide-react';
+import { Activity, ArrowRight, Bell, CheckCircle, ClipboardList, FilePlus2, MapPin, Navigation, Search, UserPlus } from 'lucide-react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { useAuth } from '@/hooks/useAuth';
 import api from '@/services/api';
@@ -420,15 +420,59 @@ export default function TechnicianDashboardPage() {
     );
   };
 
+  const activeTicketCount = useMemo(
+    () => tickets.filter((ticket) => !isCompletedTicket(ticket)).length,
+    [tickets],
+  );
+  const newTicketCount = useMemo(
+    () => tickets.filter((ticket) => !isCompletedTicket(ticket) && !ticket.seen_by_current_user).length,
+    [tickets],
+  );
+
+  const openTicketsWorkspace = async (): Promise<void> => {
+    // The click is the audit event. The endpoint marks every active ticket
+    // visible to this technician in one request, while the existing row-level
+    // fallback keeps the workspace usable if the device is temporarily offline.
+    setTab('tickets');
+    try {
+      await api.post('/dashboard/technician/tickets/seen');
+      await loadWorkspace();
+    } catch {
+      // Offline field sessions continue to use the cached ticket snapshot.
+    }
+  };
+
   return <DashboardLayout><main className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
     <header><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Field workspace</p><h1 className="mt-1 text-2xl font-bold">Technician dashboard</h1><p className="mt-1 text-sm text-muted-foreground">Client map and live network reference, plus every available or assigned field ticket.</p></header>
-    <div className="flex flex-wrap gap-2 border-b">
-      <button onClick={() => setTab('map')} className={`px-4 py-2 text-sm font-semibold ${tab === 'map' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground'}`}><MapPin className="mr-1 inline h-4 w-4" />Client map</button>
-      <button onClick={() => setTab('traffic')} className={`px-4 py-2 text-sm font-semibold ${tab === 'traffic' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground'}`}><Wrench className="mr-1 inline h-4 w-4" />Live traffic</button>
-      <button onClick={() => setTab('tickets')} className={`px-4 py-2 text-sm font-semibold ${tab === 'tickets' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground'}`}><ClipboardList className="mr-1 inline h-4 w-4" />My tickets</button>
-      <button onClick={() => setTab('register')} className={`px-4 py-2 text-sm font-semibold ${tab === 'register' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground'}`}><UserPlus className="mr-1 inline h-4 w-4" />Register client</button>
-      <button onClick={() => setTab('application')} className={`px-4 py-2 text-sm font-semibold ${tab === 'application' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground'}`}><UserPlus className="mr-1 inline h-4 w-4" />New client application</button>
-    </div>
+    <section aria-label="Technician workspaces" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <button type="button" onClick={() => void openTicketsWorkspace()} className={`group relative min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'tickets' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
+        {newTicketCount > 0 && <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-rose-500 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-white"><Bell className="h-3 w-3" />New</span>}
+        <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary"><ClipboardList className="h-5 w-5" /></span>
+        <span className="mt-3 flex items-end justify-between gap-3"><span><span className="block font-semibold">My tickets</span><span className="mt-1 block text-xs text-muted-foreground">Open assigned and available field work.</span></span><span className="text-2xl font-bold text-primary">{activeTicketCount}</span></span>
+        {newTicketCount > 0 && <span className="mt-2 block text-xs font-semibold text-rose-600">{newTicketCount} new ticket{newTicketCount === 1 ? '' : 's'} waiting</span>}
+        <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open workspace <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
+      </button>
+      <button type="button" onClick={() => setTab('application')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'application' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
+        <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600"><FilePlus2 className="h-5 w-5" /></span>
+        <span className="mt-3 flex items-end justify-between gap-3"><span><span className="block font-semibold">New client application</span><span className="mt-1 block text-xs text-muted-foreground">Start a client request for office approval.</span></span><span className="text-2xl font-bold text-emerald-600">{pendingRegistrations.length}</span></span>
+        <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open application <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
+      </button>
+      <button type="button" onClick={() => setTab('register')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'register' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
+        <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-sky-500/10 text-sky-600"><UserPlus className="h-5 w-5" /></span>
+        <span className="mt-3 block font-semibold">New client registration</span><span className="mt-1 block text-xs text-muted-foreground">Capture GPS, plan, and the installed ONU/router.</span>
+        <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open registration <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
+      </button>
+      <button type="button" onClick={() => setTab('map')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'map' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
+        <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-violet-500/10 text-violet-600"><MapPin className="h-5 w-5" /></span>
+        <span className="mt-3 flex items-end justify-between gap-3"><span><span className="block font-semibold">Client map</span><span className="mt-1 block text-xs text-muted-foreground">Open saved client locations and directions.</span></span><span className="text-2xl font-bold text-violet-600">{clients.length}</span></span>
+        <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open map <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
+      </button>
+      <button type="button" onClick={() => setTab('traffic')} className={`group min-h-36 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/60 hover:shadow-md ${tab === 'traffic' ? 'border-primary bg-primary/5 ring-1 ring-primary/30' : 'bg-card'}`}>
+        <span className="inline-grid h-10 w-10 place-items-center rounded-xl bg-amber-500/10 text-amber-600"><Activity className="h-5 w-5" /></span>
+        <span className="mt-3 flex items-end justify-between gap-3"><span><span className="block font-semibold">Live traffic</span><span className="mt-1 block text-xs text-muted-foreground">Check queues, leases, and current network traffic.</span></span><span className="text-2xl font-bold text-amber-600">{monitor.length}</span></span>
+        <span className="mt-3 inline-flex items-center text-xs font-semibold text-primary">Open monitor <ArrowRight className="ml-1 h-3.5 w-3.5 transition group-hover:translate-x-0.5" /></span>
+      </button>
+    </section>
     {error && <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-700">{notice}</p>}
 

@@ -107,6 +107,48 @@ class DashboardController extends Controller
         ]);
     }
 
+    /**
+     * Record that the technician opened the My Tickets workspace.
+     *
+     * The dashboard lists both tickets assigned to the technician and work
+     * that is still available to claim. Marking the whole active list here
+     * keeps the card click as the audit event and lets administrators see the
+     * technician's profile in the ticket's Seen by history without requiring
+     * a separate request for every row.
+     */
+    public function markTechnicianTicketsSeen(Request $request): JsonResponse
+    {
+        $technicianId = $request->user()->id;
+        $now = now();
+        $tickets = Ticket::query()
+            ->where(function ($query) use ($technicianId): void {
+                $query->where('assigned_to', $technicianId)
+                    ->orWhere(function ($available): void {
+                        $available->whereNull('assigned_to')
+                            ->whereIn('workflow_status', ['unclaimed', 'open'])
+                            ->where(function ($visibleWork): void {
+                                $visibleWork->whereIn('ticket_type', ['installation', 'repair'])
+                                    ->orWhereNotNull('referral_id');
+                            });
+                    });
+            })
+            ->whereNotIn('workflow_status', ['closed', 'registered'])
+            ->get(['id']);
+
+        foreach ($tickets as $ticket) {
+            TicketView::updateOrCreate(
+                ['ticket_id' => $ticket->id, 'user_id' => $technicianId],
+                ['seen_at' => $now],
+            );
+        }
+
+        return response()->json([
+            'message' => 'Technician ticket workspace marked as seen.',
+            'count' => $tickets->count(),
+            'seen_at' => $now->toIso8601String(),
+        ]);
+    }
+
     public function technicianMonitor(Request $request): JsonResponse
     {
         return response()->json(['data' => $this->registeredCustomerMonitor(), 'refreshed_at' => now()->toIso8601String()])
