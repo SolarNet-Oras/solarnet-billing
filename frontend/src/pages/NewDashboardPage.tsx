@@ -538,7 +538,6 @@ const NewDashboardPageContent: React.FC = () => {
   const collectionRate = Math.min(100, Math.max(0, metrics?.collection_rate ?? 0));
   const overallCollectible = metrics?.overall_collectible
     ?? ((metrics?.collectible ?? 0) + (metrics?.previous_collectible ?? 0));
-  const overallCollectionRate = Math.min(100, Math.max(0, metrics?.overall_collection_rate ?? collectionRate));
   const incentiveClientCount = metrics?.total_subscribers && metrics.total_subscribers > 0
     ? metrics.total_subscribers
     : COLLECTION_INCENTIVE_BASELINE_CLIENTS;
@@ -652,7 +651,7 @@ const NewDashboardPageContent: React.FC = () => {
             <MetricTile label="Disconnected collectibles · all months / years" value={peso(metrics?.disconnected_collectible ?? 0)} Icon={CircleOff} tone="bg-slate-700" />
             <MetricTile label="Previous month collectibles · excluding disconnected" value={peso(metrics?.previous_collectible ?? 0)} Icon={Clock3} tone="bg-indigo-600" />
             <MetricTile label="Overall collectibles · all months / years · excluding disconnected" value={peso(overallCollectible)} Icon={Banknote} tone="bg-fuchsia-600" />
-            <MetricTile label="Collection rate · all months / years to date" value={`${overallCollectionRate}%`} Icon={Gauge} tone="bg-emerald-600" />
+            <MetricTile label={`Collection rate · ${metrics?.billing_period?.label ?? 'current month'}`} value={`${collectionRate}%`} Icon={Gauge} tone="bg-emerald-600" />
            </div>}
              {collector && <div className="collector-summary-grid col-span-full grid min-w-0 grid-cols-2 gap-1 border-t border-border/60 pt-2 md:grid-cols-4 xl:grid-cols-9">{[
               ['Due today', metrics?.due_today ?? 0, 'bg-blue-600'],
