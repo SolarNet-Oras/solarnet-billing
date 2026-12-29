@@ -40,13 +40,11 @@ export function useLiveDataRefresh(
     const timer = window.setInterval(resume, intervalMs);
     window.addEventListener(LIVE_DATA_REFRESH_EVENT, resume);
     window.addEventListener('focus', resume);
-    window.addEventListener('online', resume);
     document.addEventListener('visibilitychange', resume);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener(LIVE_DATA_REFRESH_EVENT, resume);
       window.removeEventListener('focus', resume);
-      window.removeEventListener('online', resume);
       document.removeEventListener('visibilitychange', resume);
     };
   }, [enabled, intervalMs]);

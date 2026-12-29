@@ -92,13 +92,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
 
     await flushOfflineQueue(async (item: OfflineQueueItem) => {
-      await api.request({
-        method: item.method,
-        url: item.url,
-        params: item.params,
-        data: item.data,
-        headers: { 'X-SolarNet-Offline-Replay': 'true' },
-      });
+      let refreshedForThisItem = false;
+      while (true) {
+        try {
+          await api.request({
+            method: item.method,
+            url: item.url,
+            params: item.params,
+            data: item.data,
+            headers: { 'X-SolarNet-Offline-Replay': 'true' },
+          });
+          return;
+        } catch (error) {
+          const status = (error as { response?: { status?: number } })?.response?.status;
+          if (status !== 401 || refreshedForThisItem) throw error;
+          refreshedForThisItem = true;
+          await refreshToken();
+        }
+      }
     });
   }, []);
 
@@ -259,7 +270,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [fetchUser]);
 
   useEffect(() => {
-    const handleOnline = (): void => { void syncOfflineWork(); };
+    let reconnectTimer: number | null = null;
+    const handleOnline = (): void => {
+      // Android WebView can emit `online` a fraction before HTTPS is usable.
+      // Let the connection settle, then sync once and refresh visible data;
+      // this avoids a competing request/flicker during reconnect.
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      reconnectTimer = window.setTimeout(() => {
+        void syncOfflineWork().finally(() => {
+          window.dispatchEvent(new Event('solarnet:live-data-refresh'));
+        });
+      }, 700);
+    };
     window.addEventListener('online', handleOnline);
     const retryInterval = user
       ? window.setInterval(() => {
@@ -269,6 +291,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     if (navigator.onLine && user && offlineQueueCount() > 0) void syncOfflineWork();
     return () => {
       window.removeEventListener('online', handleOnline);
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       if (retryInterval !== null) window.clearInterval(retryInterval);
     };
   }, [syncOfflineWork, user]);

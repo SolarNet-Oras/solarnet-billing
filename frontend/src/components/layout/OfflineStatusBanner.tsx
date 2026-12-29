@@ -37,7 +37,7 @@ export default function OfflineStatusBanner(): React.JSX.Element | null {
   if (!isOfflineEligibleUser(user) || (online && pending === 0 && !syncing)) return null;
 
   return (
-    <div className={`mx-3 mt-2 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs sm:mx-4 md:mx-5 lg:mx-7 xl:mx-8 ${online ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200' : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200'}`} role="status">
+    <div className={`fixed left-3 right-3 top-[4.5rem] z-40 flex items-center gap-2 rounded-xl border px-3 py-2 text-xs shadow-lg sm:left-4 sm:right-4 lg:left-[17rem] lg:right-7 xl:right-8 ${online ? 'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-200' : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200'}`} role="status">
       <span className={`shrink-0 text-[10px] font-bold tracking-wide ${syncing ? 'animate-pulse' : ''}`} aria-hidden="true">{online ? 'SYNC' : 'OFFLINE'}</span>
       <span>
         {online
