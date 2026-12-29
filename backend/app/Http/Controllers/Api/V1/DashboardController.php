@@ -222,6 +222,22 @@ class DashboardController extends Controller
         $totalPaid = (float) ($invoiceTotals->paid_total ?? 0);
         $partialPaid = (float) ($invoiceTotals->partial_paid_total ?? 0);
         $collectible = (float) ($invoiceTotals->collectible_total ?? 0);
+        // Keep disconnected balances visible for review, but do not mix them
+        // into the normal operating collectible total. The previous-month
+        // comparison follows the same rule so it never treats disconnected
+        // accounts as active collection work.
+        $disconnectedCollectible = (float) Invoice::query()
+            ->whereHas('customer', fn ($query) => $query->where('status', 'expired'))
+            ->whereBetween('issue_date', [$monthStart->toDateString(), $monthEnd->toDateString()])
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->where('balance', '>', 0)
+            ->sum('balance');
+        $previousCollectible = (float) Invoice::query()
+            ->whereHas('customer', fn ($query) => $query->where('status', '!=', 'expired'))
+            ->whereBetween('issue_date', [$prevMonthS->toDateString(), $prevMonthE->toDateString()])
+            ->whereNotIn('status', ['draft', 'cancelled'])
+            ->where('balance', '>', 0)
+            ->sum('balance');
         $collectionRate  = $totalBilled > 0 ? round(($totalPaid / $totalBilled) * 100, 1) : 0.0;
         $collectorContribution = $totalPaid > 0
             ? round(((float) Payment::where('collector_id', optional($request->user())->id)
@@ -288,6 +304,8 @@ class DashboardController extends Controller
                 'total_paid'            => round($totalPaid, 2),
                 'partial_paid'          => round($partialPaid, 2),
                 'collectible'           => round($collectible, 2),
+                'disconnected_collectible' => round($disconnectedCollectible, 2),
+                'previous_collectible' => round($previousCollectible, 2),
                 'total_collected'       => round($totalPaid, 2),
                 'total_need_to_collect' => round($collectible, 2),
                 'collection_target_percentage' => ($activeSubs + $suspended) > 0
