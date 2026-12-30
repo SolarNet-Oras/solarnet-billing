@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Invoice;
 use App\Models\Customer;
 use App\Models\PaymongoCheckout;
+use App\Models\OtherServiceInvoice;
 use App\Models\Tenant;
 use App\Support\CustomerPortalUrl;
 use App\Support\CurrentTenant;
@@ -117,6 +118,94 @@ class PaymongoService
         Log::info('PayMongo QR Ph Payment Intent created', ['invoice_id' => $invoice->id, 'payment_intent_id' => $intentId, 'reference_number' => $reference, 'amount' => $invoice->balance]);
         $checkout = $this->ensureQrPhImage($checkout, $public);
         return $this->qrPhResponse($checkout, $customer->full_name, $invoice->invoice_number, $public);
+    }
+
+    /** Create a Dynamic QR Ph payment for a separate other-services statement. */
+    public function createOtherServiceQrPhPayment(OtherServiceInvoice $statement): array
+    {
+        $statement->loadMissing('customer');
+        $secret = config('services.paymongo.secret_key');
+        $public = config('services.paymongo.public_key');
+        if (! $secret || ! $public) {
+            throw new RuntimeException('QR Ph payments are not configured. Add PAYMONGO_SECRET_KEY and PAYMONGO_PUBLIC_KEY on the server.');
+        }
+        if ((float) $statement->balance <= 0) {
+            throw new RuntimeException('This statement is already paid.');
+        }
+        if ((float) $statement->balance < 1) {
+            throw new RuntimeException('QR Ph requires a minimum payment of PHP 1.00.');
+        }
+        if (! $statement->customer?->account_number) {
+            throw new RuntimeException('This statement cannot be paid online because the customer account number is missing.');
+        }
+
+        $existing = PaymongoCheckout::query()
+            ->where('other_service_invoice_id', $statement->id)
+            ->where('checkout_type', 'other_service_qr_ph')
+            ->whereIn('status', ['pending', 'processing'])
+            ->where(function ($query): void {
+                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            })
+            ->latest()
+            ->first();
+        if ($existing) {
+            $existing = $this->ensureQrPhImage($existing, $public);
+
+            return $this->qrPhResponse(
+                $existing,
+                $statement->customer->full_name,
+                $statement->invoice_number,
+                $public,
+            );
+        }
+
+        $accountNumber = $statement->customer->account_number;
+        $reference = 'OS-QR-' . $statement->invoice_number . '-' . Str::upper(Str::random(8));
+        $response = Http::withBasicAuth($secret, '')
+            ->acceptJson()
+            ->timeout(20)
+            ->post(rtrim(config('services.paymongo.base_url'), '/') . '/payment_intents', [
+                'data' => ['attributes' => [
+                    'amount' => (int) round((float) $statement->balance * 100),
+                    'currency' => 'PHP',
+                    'payment_method_allowed' => ['qrph'],
+                    'description' => "SolarNet other service {$accountNumber} - {$statement->invoice_number}",
+                ]],
+            ]);
+        if (! $response->successful()) {
+            throw new RuntimeException('PayMongo could not create the QR Ph payment: ' . ($response->json('errors.0.detail') ?? $response->body()));
+        }
+
+        $data = $response->json('data', []);
+        $intentId = $data['id'] ?? null;
+        $clientKey = data_get($data, 'attributes.client_key');
+        if (! $intentId || ! $clientKey) {
+            throw new RuntimeException('PayMongo did not return a QR Ph Payment Intent client key.');
+        }
+
+        $checkout = PaymongoCheckout::create([
+            'invoice_id' => null,
+            'other_service_invoice_id' => $statement->id,
+            'customer_id' => $statement->customer_id,
+            'account_number' => $accountNumber,
+            'checkout_session_id' => 'other-service-qrph-' . Str::lower(Str::random(32)),
+            'checkout_type' => 'other_service_qr_ph',
+            'payment_intent_id' => $intentId,
+            'payment_intent_client_key' => $clientKey,
+            'reference_number' => $reference,
+            'amount' => $statement->balance,
+            'status' => 'pending',
+            'expires_at' => now()->addMinutes(30),
+        ]);
+
+        $checkout = $this->ensureQrPhImage($checkout, $public);
+
+        return $this->qrPhResponse(
+            $checkout,
+            $statement->customer->full_name,
+            $statement->invoice_number,
+            $public,
+        );
     }
 
     /** Create a direct-online-banking intent for one explicitly selected bank. */
@@ -421,9 +510,45 @@ class PaymongoService
     private function markPaidByQrCheckout(PaymongoCheckout $checkout, string $paymongoPaymentId, ?string $eventId, ?array $settlement = null): bool
     {
         return $this->withinCheckoutTenant($checkout, fn (): bool => DB::transaction(function () use ($checkout, $paymongoPaymentId, $eventId, $settlement): bool {
-            $locked = PaymongoCheckout::with(['invoice.customer', 'customer'])->whereKey($checkout->id)->lockForUpdate()->first();
+            $locked = PaymongoCheckout::with(['invoice.customer', 'customer', 'otherServiceInvoice'])->whereKey($checkout->id)->lockForUpdate()->first();
             if (!$locked) return false;
-            if ($locked->payment_id || $locked->status === 'paid') return true;
+            if ($locked->payment_id || in_array($locked->status, ['paid', 'cancelled', 'amount_mismatch'], true)) {
+                return $locked->status === 'paid';
+            }
+            if ($locked->other_service_invoice_id) {
+                $statement = $locked->otherServiceInvoice?->fresh(['customer']);
+                if (! $statement
+                    || $statement->customer_id !== $locked->customer_id
+                    || ($locked->account_number && $statement->customer?->account_number !== $locked->account_number)) {
+                    throw new RuntimeException('PayMongo other-services account verification failed. No payment was recorded.');
+                }
+
+                $paidAmount = round((float) $statement->paid_amount + (float) $locked->amount, 2);
+                $balance = max(0, round((float) $statement->total - $paidAmount, 2));
+                $statement->forceFill([
+                    'paid_amount' => min((float) $statement->total, $paidAmount),
+                    'balance' => $balance,
+                    'payment_method' => 'paymongo_qrph',
+                    'status' => $balance <= 0 ? 'paid' : 'partial',
+                    'paid_at' => $balance <= 0 ? now() : $statement->paid_at,
+                    'cash_liquidated' => false,
+                ])->save();
+
+                $locked->status = 'paid';
+                $locked->paymongo_payment_id = $paymongoPaymentId;
+                $locked->webhook_event_id = $eventId ?: $locked->webhook_event_id;
+                $locked->paid_at = now();
+                $locked->fill($this->settlementColumns($settlement));
+                $locked->save();
+                Log::info('PayMongo other-services QR Ph payment confirmed', [
+                    'payment_intent_id' => $locked->payment_intent_id,
+                    'other_service_invoice_id' => $statement->id,
+                    'amount' => $locked->amount,
+                    'webhook_event_id' => $eventId,
+                ]);
+
+                return true;
+            }
             if ($locked->checkout_type === 'advance_qr_ph') {
                 $customer = $locked->customer;
                 if (! $customer || ($locked->account_number && $customer->account_number !== $locked->account_number)) {
@@ -542,7 +667,7 @@ class PaymongoService
             ->eachById(function (PaymongoCheckout $checkout) use (&$result): void {
                 $result['checked']++;
                 try {
-                    $paid = in_array($checkout->checkout_type, ['qr_ph', 'advance_qr_ph'], true)
+                    $paid = in_array($checkout->checkout_type, ['qr_ph', 'advance_qr_ph', 'other_service_qr_ph'], true)
                         ? $this->reconcileQrPhPayment((string) $checkout->payment_intent_id)
                         : $this->reconcileCheckout($checkout->checkout_session_id);
                     if ($paid) {

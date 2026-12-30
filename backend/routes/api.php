@@ -668,4 +668,11 @@ Route::prefix('pay/{token}')->middleware('throttle:30,1')->group(function () {
         });
     });
 });
-Route::get('public/other-services/{id}', [PublicOtherServiceController::class, 'show'])->middleware('throttle:30,1');
+
+// Public, statement-scoped other-services payment links use the same /api/v1
+// namespace as the rest of the SPA API. No customer login is required.
+Route::prefix('v1')->group(function (): void {
+    Route::get('public/other-services/{id}', [PublicOtherServiceController::class, 'show'])->middleware('throttle:30,1');
+    Route::post('public/other-services/{id}/qr-ph', [PublicOtherServiceController::class, 'qrPh'])->middleware('throttle:10,1');
+    Route::post('public/other-services/{id}/qr-ph/{checkoutId}/reconcile', [PublicOtherServiceController::class, 'reconcileQrPh'])->middleware('throttle:30,1');
+});
