@@ -4,6 +4,7 @@ import type { User } from '@/types/api';
 const OFFLINE_SESSION_KEY = 'solarnet-offline-session-v1';
 const OFFLINE_QUEUE_KEY = 'solarnet-offline-queue-v1';
 const OFFLINE_FAILURE_KEY = 'solarnet-offline-failures-v1';
+const OFFLINE_COLLECTION_KEY = 'solarnet-offline-collections-v1';
 const OFFLINE_CACHE_PREFIX = 'solarnet-offline-cache-v1:';
 const OFFLINE_WORKSPACE_PREFIX = 'solarnet-offline-workspace-v1:';
 // Field staff may keep working without a connection for one shift, but a
@@ -31,6 +32,24 @@ export interface OfflineQueueItem {
   data?: unknown;
   created_at: string;
   attempts: number;
+}
+
+export type OfflineCollectionState = 'processed_offline' | 'synced' | 'failed';
+
+export interface OfflineCollectionRecord {
+  id: string;
+  scope: string;
+  transaction_id: string;
+  invoice_id?: string;
+  invoice_number?: string;
+  customer_name?: string;
+  account_number?: string;
+  amount: number;
+  payment_method: 'cash' | 'bank_transfer' | 'check' | 'cheque';
+  created_at: string;
+  synced_at?: string;
+  state: OfflineCollectionState;
+  error?: string;
 }
 
 type StoredResponse = {
@@ -167,6 +186,69 @@ const requestBody = (value: unknown): Record<string, unknown> => {
   }
 };
 
+const readOfflineCollections = (): OfflineCollectionRecord[] => {
+  const storage = browserStorage();
+  if (!storage) return [];
+  try {
+    const records = JSON.parse(storage.getItem(OFFLINE_COLLECTION_KEY) || '[]') as OfflineCollectionRecord[];
+    return Array.isArray(records) ? records : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeOfflineCollections = (records: OfflineCollectionRecord[]): void => {
+  const storage = browserStorage();
+  if (!storage) return;
+  try {
+    // Keep the latest receipts for audit visibility without allowing an
+    // offline device to grow unbounded local storage.
+    storage.setItem(OFFLINE_COLLECTION_KEY, JSON.stringify(records.slice(0, 200)));
+    dispatchOfflineEvent('solarnet:offline-collections-updated', { records: records.slice(0, 200) });
+  } catch {
+    // Local receipt history is best effort; the queued request remains the
+    // source of truth for replay and server-side idempotency.
+  }
+};
+
+export const listOfflineCollections = (): OfflineCollectionRecord[] => {
+  const scope = currentScope();
+  if (!scope) return [];
+  return readOfflineCollections()
+    .filter((record) => record.scope === scope)
+    .sort((left, right) => String(right.created_at).localeCompare(String(left.created_at)));
+};
+
+export const saveOfflineCollection = (record: Omit<OfflineCollectionRecord, 'scope' | 'id'> & Partial<Pick<OfflineCollectionRecord, 'scope' | 'id'>>): OfflineCollectionRecord | null => {
+  const scope = record.scope || currentScope();
+  if (!scope || !record.transaction_id) return null;
+  const saved: OfflineCollectionRecord = {
+    ...record,
+    id: record.id || record.transaction_id,
+    scope,
+    state: record.state || 'processed_offline',
+    created_at: record.created_at || new Date().toISOString(),
+  };
+  const records = readOfflineCollections().filter((item) => !(item.scope === scope && item.transaction_id === saved.transaction_id));
+  records.unshift(saved);
+  writeOfflineCollections(records);
+  return saved;
+};
+
+const updateOfflineCollectionFromQueue = (item: OfflineQueueItem, state: OfflineCollectionState, error?: string): void => {
+  const body = requestBody(item.data);
+  const transactionId = String(body.transaction_id || '');
+  if (!transactionId) return;
+  const existing = readOfflineCollections().find((record) => record.scope === item.scope && record.transaction_id === transactionId);
+  if (!existing) return;
+  saveOfflineCollection({
+    ...existing,
+    state,
+    error,
+    synced_at: state === 'synced' ? new Date().toISOString() : existing.synced_at,
+  });
+};
+
 const queueablePath = (path: string): boolean => [
   /^\/collector\/remittances$/,
   /^\/collector\/invoices\/[^/]+\/collect$/,
@@ -243,6 +325,7 @@ export const clearOfflineData = (): void => {
     storage.removeItem(OFFLINE_SESSION_KEY);
     storage.removeItem(OFFLINE_QUEUE_KEY);
     storage.removeItem(OFFLINE_FAILURE_KEY);
+    storage.removeItem(OFFLINE_COLLECTION_KEY);
     for (let index = storage.length - 1; index >= 0; index -= 1) {
       const key = storage.key(index);
       if (key?.startsWith(OFFLINE_CACHE_PREFIX) || key?.startsWith(OFFLINE_WORKSPACE_PREFIX)) storage.removeItem(key);
@@ -286,13 +369,24 @@ export const enqueueOfflineRequest = (config: AxiosRequestConfig): OfflineQueueI
   if (!isOfflineQueueableRequest(config) || !serializable(config.data) || !serializable(config.params)) return null;
   const scope = currentScope();
   if (!scope) return null;
+  const path = requestPath(config);
+  const isCollection = /^\/collector\/(?:plans\/)?invoices\/[^/]+\/collect$/.test(path);
+  const originalData = requestBody(config.data);
+  const queueData = isCollection
+    ? {
+      ...originalData,
+      // Preserve an audit note on the eventual server record. This makes an
+      // offline receipt distinguishable from an online receipt after replay.
+      notes: originalData.notes || 'Processed offline on collector device; queued for automatic synchronization.',
+    }
+    : config.data;
   const item: OfflineQueueItem = {
     id: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     scope,
     method: String(config.method || 'get').toUpperCase(),
     url: config.url || '/',
     params: config.params as Record<string, unknown> | undefined,
-    data: config.data,
+    data: queueData,
     created_at: new Date().toISOString(),
     attempts: 0,
   };
@@ -304,6 +398,23 @@ export const enqueueOfflineRequest = (config: AxiosRequestConfig): OfflineQueueI
   const queue = readQueue();
   queue.push(item);
   writeQueue(queue);
+  if (isCollection) {
+    const body = requestBody(queueData);
+    const invoicePathParts = path.split('/');
+    const invoiceId = invoicePathParts[invoicePathParts.length - 2];
+    const paymentMethod = String(body.payment_method || '').toLowerCase();
+    if (invoiceId && ['cash', 'bank_transfer', 'check', 'cheque'].includes(paymentMethod) && body.transaction_id) {
+      saveOfflineCollection({
+        transaction_id: String(body.transaction_id),
+        invoice_id: invoiceId,
+        amount: Number(body.amount || 0),
+        payment_method: paymentMethod as OfflineCollectionRecord['payment_method'],
+        state: 'processed_offline',
+        created_at: item.created_at,
+        id: item.id,
+      });
+    }
+  }
   return item;
 };
 
@@ -419,12 +530,14 @@ export const flushOfflineQueue = async (send: (item: OfflineQueueItem) => Promis
   for (const item of queue) {
     try {
       await send(item);
+      updateOfflineCollectionFromQueue(item, 'synced');
       removeQueueItem(item.id);
       synced += 1;
     } catch (error) {
       const status = (error as { response?: { status?: number } })?.response?.status;
       if (status && status >= 400 && status < 500 && status !== 401 && status !== 403) {
         removeQueueItem(item.id);
+        updateOfflineCollectionFromQueue(item, 'failed', `Server rejected the queued receipt (${status}).`);
         dispatchOfflineEvent('solarnet:offline-sync-failed', { item, status });
         continue;
       }

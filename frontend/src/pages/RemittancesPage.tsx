@@ -7,6 +7,7 @@ import { attachPaymongoQrPh } from '@/services/paymongoQrService';
 import { useSearchParams } from 'react-router-dom';
 import SmartCollectorPlanner from '@/components/collections/SmartCollectorPlanner';
 import { useLiveDataRefresh } from '@/hooks/useLiveDataRefresh';
+import { listOfflineCollections, saveOfflineCollection, type OfflineCollectionRecord } from '@/lib/offlineSupport';
 
 type Invoice = { id: string; invoice_number: string; due_date: string; due_date_local?: string; balance: number; status?: string; previous_balance?: number; customer_outstanding?: number; customer?: { id?: string; account_number: string; full_name: string; address?: string; status?: string } };
 type CashLine = { denomination: number; kind: 'bill' | 'coin'; count: number; amount: number };
@@ -73,6 +74,8 @@ export default function RemittancesPage() {
   const [attemptList, setAttemptList] = useState<any[]>([]);
   const [showAttemptPicker, setShowAttemptPicker] = useState(false);
   const [online, setOnline] = useState<boolean>(() => typeof navigator === 'undefined' || navigator.onLine);
+  const [offlineCollections, setOfflineCollections] = useState<OfflineCollectionRecord[]>(() => listOfflineCollections());
+  const paymentInFlight = useRef(false);
 
   useEffect(() => {
     const handleOnline = () => setOnline(true);
@@ -82,6 +85,19 @@ export default function RemittancesPage() {
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    const refreshOfflineCollections = () => setOfflineCollections(listOfflineCollections());
+    refreshOfflineCollections();
+    window.addEventListener('solarnet:offline-collections-updated', refreshOfflineCollections);
+    window.addEventListener('solarnet:offline-sync-complete', refreshOfflineCollections);
+    window.addEventListener('solarnet:offline-sync-failed', refreshOfflineCollections);
+    return () => {
+      window.removeEventListener('solarnet:offline-collections-updated', refreshOfflineCollections);
+      window.removeEventListener('solarnet:offline-sync-complete', refreshOfflineCollections);
+      window.removeEventListener('solarnet:offline-sync-failed', refreshOfflineCollections);
     };
   }, []);
 
@@ -213,6 +229,7 @@ export default function RemittancesPage() {
 
   const recordPayment = async () => {
     if (!paymentInvoice || paymentMethod === 'mobile_money') return;
+    if (paymentInFlight.current) return;
     const amount = Number(paymentAmount);
     const collectibleBalance = Number(paymentInvoice.customer_outstanding || paymentInvoice.balance);
     if (!Number.isFinite(amount) || amount <= 0 || amount > collectibleBalance) return window.alert(`Enter an amount up to ${peso(collectibleBalance)}.`);
@@ -220,6 +237,7 @@ export default function RemittancesPage() {
     if (paymentMethod === 'check' && !checkNumber.trim()) return window.alert('Enter the check number.');
     if (paymentMethod === 'cash' && cashStep === 'details') { setCashStep('signature'); return; }
     if (paymentMethod === 'cash' && !signaturePresent) return window.alert('The client or an authorized family member must sign before confirming cash payment.');
+    paymentInFlight.current = true;
     setBusy(true);
     try {
       const paymentPath = paymentContext === 'smart_planner'
@@ -244,13 +262,25 @@ export default function RemittancesPage() {
       const queuedOffline = response.status === 202 || response.data?.status === 'queued_offline';
       if (queuedOffline) {
         const methodLabel = paymentMethod === 'cash' ? 'Cash' : paymentMethod === 'bank_transfer' ? 'Bank' : 'Check';
+        saveOfflineCollection({
+          id: response.data?.queue_id,
+          transaction_id: transactionId,
+          invoice_id: paymentInvoice.id,
+          invoice_number: paymentInvoice.invoice_number,
+          customer_name: paymentInvoice.customer?.full_name,
+          account_number: paymentInvoice.customer?.account_number,
+          amount,
+          payment_method: paymentMethod,
+          state: 'processed_offline',
+          created_at: new Date().toISOString(),
+        });
         window.alert(`${methodLabel} payment saved on this device. It will sync automatically when the connection returns.`);
       }
       window.dispatchEvent(new CustomEvent('solarnet:collection-updated', { detail: { payment: response.data?.payment } }));
       closePayment();
       await load();
     } catch (error: any) { window.alert(error.response?.data?.message || 'Could not record payment.'); }
-    finally { setBusy(false); }
+    finally { paymentInFlight.current = false; setBusy(false); }
   };
 
   const startGcashCheckout = async () => {
@@ -354,6 +384,23 @@ export default function RemittancesPage() {
     {collector ? <>
       <section className="flex flex-col gap-4 rounded-2xl border bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm text-muted-foreground">Pending remittance</p><p className="text-3xl font-bold">{peso(unremitted)}</p><p className="mt-1 text-xs text-muted-foreground">Only recorded cash requires cashier liquidation. PayMongo GCash payments settle directly to the invoice.</p></div><button disabled={!unremitted || busy} onClick={() => void submitRemittance()} className="shrink-0 rounded-xl bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"><Send className="mr-2 inline h-4 w-4" />Submit remittance</button></section>
       <SmartCollectorPlanner onCollect={(invoice) => openPayment(invoice as Invoice, 'smart_planner')} />
+      {offlineCollections.length > 0 && <section className="rounded-2xl border border-amber-300 bg-amber-50/70 p-4 dark:border-amber-900/60 dark:bg-amber-950/20">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div><h2 className="font-bold text-amber-950 dark:text-amber-100">Offline collection receipts</h2><p className="text-xs text-amber-900/80 dark:text-amber-200/80">Receipts saved without internet use one fixed transaction ID, so reconnecting syncs them once without duplicates.</p></div>
+          <span className="text-xs font-semibold text-amber-900 dark:text-amber-200">{offlineCollections.length} local receipt{offlineCollections.length === 1 ? '' : 's'}</span>
+        </div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {offlineCollections.slice(0, 12).map((receipt) => {
+            const synced = receipt.state === 'synced';
+            const failed = receipt.state === 'failed';
+            const method = receipt.payment_method === 'bank_transfer' ? 'Bank' : receipt.payment_method === 'check' || receipt.payment_method === 'cheque' ? 'Check' : 'Cash';
+            return <div key={`${receipt.scope}-${receipt.transaction_id}`} className="flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-white/80 p-3 text-sm dark:border-amber-900/50 dark:bg-background/40">
+              <div className="min-w-0"><p className="truncate font-semibold">{receipt.customer_name || receipt.account_number || 'Collection receipt'}</p><p className="text-xs text-muted-foreground">{receipt.invoice_number || receipt.invoice_id || 'Invoice'} · {method} · {peso(receipt.amount)}</p><p className="mt-1 truncate text-[11px] text-muted-foreground">{receipt.transaction_id}</p></div>
+              <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${synced ? 'bg-emerald-100 text-emerald-800' : failed ? 'bg-red-100 text-red-800' : 'bg-amber-200 text-amber-900'}`}>{synced ? 'Synced' : failed ? 'Sync failed' : 'Processed offline · waiting to sync'}</span>
+            </div>;
+          })}
+        </div>
+      </section>}
       <form onSubmit={(event) => { event.preventDefault(); void load(collectionSearch, collectionSort); }} className="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-end">
         <label className="text-sm font-medium">Search collections<input value={collectionSearch} onChange={(event) => setCollectionSearch(event.target.value)} placeholder="Client, account, address, or invoice" className="mt-1 w-full rounded-lg border bg-background px-3 py-2" /></label>
         <label className="text-sm font-medium">Sort by<select value={collectionSort} onChange={(event) => setCollectionSort(event.target.value as 'due_date' | 'address')} className="mt-1 w-full rounded-lg border bg-background px-3 py-2"><option value="due_date">Due date</option><option value="address">Address A to Z</option></select></label>
