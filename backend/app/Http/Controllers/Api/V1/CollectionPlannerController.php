@@ -223,7 +223,7 @@ class CollectionPlannerController extends Controller
         $hex=str_replace(':','',$mac);
         abort_if(Customer::query()->where('id','!=',$evidence->customer_id)->whereNotNull('mac_address')
             ->whereRaw("upper(replace(replace(mac_address, ':', ''), '-', '')) = ?",[$hex])->exists(),422,'This MAC address already belongs to another customer.');
-        $routerDetection = ['status'=>'waiting_for_match','router'=>null];
+        $routerDetection = null;
         DB::transaction(function()use($evidence,$request,$data,$mac,$hex,&$routerDetection){
             $customer = $evidence->customer->fresh();
             $leases = DhcpLease::with('router:id,name')
@@ -233,59 +233,46 @@ class CollectionPlannerController extends Controller
                 ->lockForUpdate()
                 ->get();
 
-            // Prefer the customer's already configured router when a MAC is
-            // visible on more than one local lease. Otherwise only a single
-            // exact lease is safe to auto-bind; ambiguity remains staged for
-            // the next DHCP sync/administrator review.
-            $selectedLease = null;
-            if ($customer?->router_id) {
-                $configuredRouterMatches = $leases->where('router_id',$customer->router_id);
-                if ($configuredRouterMatches->count() === 1) {
-                    $selectedLease = $configuredRouterMatches->first();
-                }
-            }
-            if (!$selectedLease && $leases->count() === 1) {
-                $selectedLease = $leases->first();
+            if ($leases->isEmpty()) {
+                abort(422,'Cannot verify this MAC: no current bound DHCP lease with this exact MAC is available. Sync the routers first, then try again.');
             }
 
-            if ($selectedLease && filled($selectedLease->customer_id) && $selectedLease->customer_id !== $customer->id) {
-                abort(422,'This MAC address is currently assigned to another customer on the detected router.');
+            $unregisteredLeases = $leases->filter(fn (DhcpLease $lease): bool =>
+                blank($lease->customer_id) && $lease->is_matched === false
+            )->values();
+            if ($unregisteredLeases->isEmpty()) {
+                abort(422,'Cannot verify this MAC: the current DHCP lease is already used by another customer or is not an unregistered lease.');
+            }
+            if ($unregisteredLeases->count() > 1) {
+                abort(422,'Cannot verify this MAC: more than one unregistered router lease has this exact MAC. Resolve the router conflict first.');
             }
 
+            $selectedLease = $unregisteredLeases->first();
             $customerUpdates = [
                 'mac_address'=>$mac,
-                'mac_binding_status'=>$selectedLease ? 'matched' : 'waiting_for_match',
+                'router_id'=>$selectedLease->router_id,
+                'ip_address'=>$selectedLease->ip_address,
+                'mac_binding_status'=>'matched',
             ];
-            if ($selectedLease) {
-                $customerUpdates['router_id'] = $selectedLease->router_id;
-                $customerUpdates['ip_address'] = $selectedLease->ip_address;
-                $routerDetection = [
-                    'status'=>'matched',
-                    'router'=>$selectedLease->router?->only(['id','name']),
-                    'ip_address'=>$selectedLease->ip_address,
-                ];
-                $selectedLease->update([
-                    'customer_id'=>$customer->id,
-                    'is_matched'=>true,
-                    'match_source'=>'mac_address',
-                    'match_note'=>'Exact MAC verified by administrator and matched to a current bound DHCP lease.',
-                ]);
-            } elseif ($leases->count() > 1) {
-                $routerDetection['status'] = 'ambiguous';
-            }
+            $routerDetection = [
+                'status'=>'matched',
+                'router'=>$selectedLease->router?->only(['id','name']),
+                'ip_address'=>$selectedLease->ip_address,
+            ];
+            $selectedLease->update([
+                'customer_id'=>$customer->id,
+                'is_matched'=>true,
+                'match_source'=>'mac_address',
+                'match_note'=>'Exact MAC verified by administrator and matched to a current unregistered bound DHCP lease.',
+            ]);
 
             $customer->update($customerUpdates);
             $evidence->update(['status'=>'approved','verified_mac_address'=>$mac,'reviewed_by'=>$request->user()->id,
                 'reviewed_at'=>now(),'review_notes'=>$data['review_notes']??null]);
         });
         $retention->purgeRouterLabelPhoto($evidence->fresh());
-        $message = $routerDetection['status'] === 'matched'
-            ? 'MAC address verified and saved. The customer was matched to the detected router automatically.'
-            : ($routerDetection['status'] === 'ambiguous'
-                ? 'MAC address verified and saved. Multiple routers report this MAC, so router binding remains pending for safe review.'
-                : 'MAC address verified and saved. Router binding will be assigned when one exact current DHCP lease appears.');
         return response()->json([
-            'message'=>$message,
+            'message'=>'MAC address verified and saved. The customer was matched to the detected router automatically.',
             'router_detection'=>$routerDetection,
             'evidence'=>$evidence->fresh(['customer.router']),
         ]);

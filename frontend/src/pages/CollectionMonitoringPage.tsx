@@ -145,7 +145,7 @@ export default function CollectionMonitoringPage() {
     } finally { setProofLoading(null); }
   };
   const closeProofPreview = () => { if(proofPreview) URL.revokeObjectURL(proofPreview.url); setProofPreview(null); };
-  const approveMac = async (id: string) => { const mac=macInputs[id]?.trim(); if(!mac)return; setBusy(true); try { await api.put(`/collection-monitoring/registration-evidence/${id}/review`,{mac_address:mac}); await load(); } finally { setBusy(false); } };
+  const approveMac = async (id: string) => { const mac=macInputs[id]?.trim(); if(!mac)return; setBusy(true); setLoadError(''); try { await api.put(`/collection-monitoring/registration-evidence/${id}/review`,{mac_address:mac}); await load(); } catch (error: any) { setLoadError(error.response?.data?.message || 'MAC verification was blocked. Confirm that the exact MAC is available as one current unregistered DHCP lease.'); } finally { setBusy(false); } };
   const saveClientQuota = async (collectorId: string) => { const quota=Number(quotaInputs[collectorId]); if(!Number.isInteger(quota)||quota<1||quota>200)return; setBusy(true); try { await api.put(`/collection-monitoring/collectors/${collectorId}/daily-client-quota`,{max_daily_visits:quota}); await load(); } finally { setBusy(false); } };
 
   return <DashboardLayout><main className="space-y-6 p-4 md:p-6">
