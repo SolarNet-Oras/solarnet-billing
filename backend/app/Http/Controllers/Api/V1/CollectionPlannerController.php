@@ -278,6 +278,24 @@ class CollectionPlannerController extends Controller
         ]);
     }
 
+    public function returnRegistrationEvidence(Request $request,string $evidenceId): JsonResponse
+    {
+        $data=$request->validate(['reason'=>['required','string','min:5','max:1000']]);
+        $evidence=CollectionRegistrationEvidence::where('status','pending')->findOrFail($evidenceId);
+        $reason=trim($data['reason']);
+        $evidence->update([
+            'status'=>'returned_for_correction',
+            'reviewed_by'=>$request->user()->id,
+            'reviewed_at'=>now(),
+            'review_notes'=>$reason,
+        ]);
+
+        return response()->json([
+            'message'=>'MAC submission returned to the collector for correction.',
+            'evidence'=>$evidence->fresh(),
+        ]);
+    }
+
     public function adminIndex(): JsonResponse
     {
         $collectors=User::query()->eligibleFieldCollector()->orderBy('name')->get(['id','name','email','is_active']);

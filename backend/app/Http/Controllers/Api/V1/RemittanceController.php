@@ -197,6 +197,20 @@ class RemittanceController extends Controller
             ->limit($missingMacOnly ? 200 : 20)
             ->get(['id', 'account_number', 'full_name', 'address', 'contact_number', 'status', 'service_plan_id', 'gps_coordinates', 'mac_address']);
 
+        $latestEvidence = CollectionRegistrationEvidence::query()
+            ->whereIn('customer_id', $customers->pluck('id'))
+            ->whereIn('status', ['pending', 'returned_for_correction'])
+            ->latest('created_at')
+            ->get(['id', 'customer_id', 'status', 'submitted_mac_address', 'review_notes', 'created_at'])
+            ->unique('customer_id')
+            ->keyBy('customer_id');
+        $customers->each(function (Customer $customer) use ($latestEvidence): void {
+            $evidence = $latestEvidence->get($customer->id);
+            $customer->setAttribute('mac_evidence', $evidence?->only([
+                'id', 'status', 'submitted_mac_address', 'review_notes', 'created_at',
+            ]));
+        });
+
         return response()->json([
             'data' => $customers,
             'service_plans' => ServicePlan::where('is_active', true)
@@ -215,13 +229,17 @@ class RemittanceController extends Controller
         abort_if(Customer::where('id', '!=', $customer->id)->whereNotNull('mac_address')->whereRaw("upper(replace(replace(mac_address, ':', ''), '-', '')) = ?", [$hex])->exists(), 422, 'This MAC address already belongs to another customer.');
         $evidence = CollectionRegistrationEvidence::query()
             ->where('customer_id', $customer->id)
-            ->where('status', 'pending')
+            ->whereIn('status', ['pending', 'returned_for_correction'])
             ->latest()
             ->first();
         if ($evidence) {
             $evidence->update([
                 'collector_id' => $request->user()->id,
                 'submitted_mac_address' => $mac,
+                'status' => 'pending',
+                'verified_mac_address' => null,
+                'reviewed_by' => null,
+                'reviewed_at' => null,
                 'review_notes' => 'Collector submitted MAC for administrator verification: '.$mac,
             ]);
         } else {

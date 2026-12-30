@@ -504,6 +504,7 @@ Route::prefix('v1')->group(function () {
             Route::get('visits/{visitId}/photo', [CollectionPlannerController::class, 'visitPhoto']);
             Route::get('registration-evidence/{evidenceId}/photo', [CollectionPlannerController::class, 'registrationEvidencePhoto']);
             Route::put('registration-evidence/{evidenceId}/review', [CollectionPlannerController::class, 'reviewRegistrationEvidence']);
+            Route::put('registration-evidence/{evidenceId}/return', [CollectionPlannerController::class, 'returnRegistrationEvidence']);
         });
         // Office staff verify what a collector declares against cash, bank, or GCash received.
         Route::middleware(['role:super_admin|admin|cashier|office_admin'])->prefix('remittances')->group(function () {
