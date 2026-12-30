@@ -213,7 +213,27 @@ class RemittanceController extends Controller
         $mac = strtoupper(str_replace('-', ':', $data['mac_address']));
         $hex = str_replace(':', '', $mac);
         abort_if(Customer::where('id', '!=', $customer->id)->whereNotNull('mac_address')->whereRaw("upper(replace(replace(mac_address, ':', ''), '-', '')) = ?", [$hex])->exists(), 422, 'This MAC address already belongs to another customer.');
-        $evidence = CollectionRegistrationEvidence::create(['customer_id' => $customer->id, 'collector_id' => $request->user()->id, 'status' => 'pending', 'review_notes' => 'Collector submitted MAC for administrator verification: '.$mac]);
+        $evidence = CollectionRegistrationEvidence::query()
+            ->where('customer_id', $customer->id)
+            ->where('status', 'pending')
+            ->latest()
+            ->first();
+        if ($evidence) {
+            $evidence->update([
+                'collector_id' => $request->user()->id,
+                'submitted_mac_address' => $mac,
+                'review_notes' => 'Collector submitted MAC for administrator verification: '.$mac,
+            ]);
+        } else {
+            $evidence = CollectionRegistrationEvidence::create([
+                'customer_id' => $customer->id,
+                'collector_id' => $request->user()->id,
+                'router_label_photo_path' => null,
+                'submitted_mac_address' => $mac,
+                'status' => 'pending',
+                'review_notes' => 'Collector submitted MAC for administrator verification: '.$mac,
+            ]);
+        }
         return response()->json(['message' => 'MAC submitted for administrator approval. The customer was not changed.', 'evidence' => $evidence], 201);
     }
 

@@ -182,6 +182,7 @@ class CollectionPlannerController extends Controller
             'router_label_photo'=>'required|file|mimes:jpg,jpeg,png|max:12288',
             'email'=>'nullable|email:rfc|max:255',
             'contact_number'=>'nullable|string|min:7|max:30',
+            'mac_address'=>['nullable','string','regex:/^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/'],
         ]);
         $stop=CollectionPlanStop::with(['plan','customer'])->findOrFail($stopId);
         abort_unless($stop->plan->collector_id===$request->user()->id,403);
@@ -192,10 +193,14 @@ class CollectionPlannerController extends Controller
             if(blank($stop->customer->email)&&filled($data['email']??null))$updates['email']=mb_strtolower(trim($data['email']));
             if(blank($stop->customer->contact_number)&&filled($data['contact_number']??null))$updates['contact_number']=trim($data['contact_number']);
             if($updates)$stop->customer->update($updates);
+            $submittedMac = filled($data['mac_address'] ?? null)
+                ? strtoupper(str_replace('-', ':', trim((string) $data['mac_address'])))
+                : null;
             return CollectionRegistrationEvidence::create([
                 'customer_id'=>$stop->customer_id,'collection_plan_stop_id'=>$stop->id,
                 'collector_id'=>$request->user()->id,'router_label_photo_path'=>$path,
                 'submitted_email'=>$data['email']??null,'submitted_phone'=>$data['contact_number']??null,'status'=>'pending',
+                'submitted_mac_address'=>$submittedMac,
             ]);
         });
         return response()->json(['message'=>'Router-label evidence saved for office review. Contact details were filled only where previously missing.','evidence'=>$evidence],201);
@@ -256,8 +261,17 @@ class CollectionPlannerController extends Controller
                 ->whereNull('gps_coordinates')->count(),
             'location_deferrals_today'=>CollectionLocationDeferral::with(['collector:id,name','customer:id,full_name,account_number,address'])
                 ->whereDate('deferred_at',now(config('app.timezone','Asia/Manila')))->latest('deferred_at')->get(),
-            'registration_evidence'=>CollectionRegistrationEvidence::with(['collector:id,name','customer:id,full_name,account_number,email,contact_number,mac_address'])
-                ->latest()->limit(200)->get(),
+            'registration_evidence'=>tap(
+                CollectionRegistrationEvidence::with(['collector:id,name','customer:id,full_name,account_number,email,contact_number,mac_address'])
+                    ->latest()->limit(200)->get(),
+                function ($evidence): void {
+                    $evidence->each(fn ($item) => $item->setAttribute(
+                        'has_photo',
+                        filled($item->router_label_photo_path)
+                            && Storage::disk('local')->exists($item->router_label_photo_path)
+                    ));
+                }
+            ),
             'territories'=>CollectorTerritory::with('collector:id,name')->orderByDesc('priority')->orderBy('name')->get(),
             'planner_runs'=>CollectionPlannerRun::latest('started_at')->limit(30)->get(),
             'coverage_report'=>[

@@ -13,7 +13,7 @@ class CollectionRegistrationEvidence extends Model
     public function tenantOwnershipRelation(): string { return 'customer'; }
     protected $table = 'collection_registration_evidence';
     protected $fillable = ['customer_id','collection_plan_stop_id','collector_id','router_label_photo_path',
-        'submitted_email','submitted_phone','status','verified_mac_address','reviewed_by','reviewed_at','review_notes'];
+        'submitted_email','submitted_phone','submitted_mac_address','status','verified_mac_address','reviewed_by','reviewed_at','review_notes'];
     protected $casts = ['reviewed_at'=>'datetime'];
     protected $hidden = ['router_label_photo_path'];
     public function customer(): BelongsTo { return $this->belongsTo(Customer::class); }
