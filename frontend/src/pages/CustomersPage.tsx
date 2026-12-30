@@ -646,7 +646,7 @@ const CustomersPage: React.FC = () => {
                         {getStatusBadge(customer.status)}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-foreground">
-                        ₱{Number(customer.monthly_fee).toLocaleString()}
+                        ₱{Number(customer.monthly_fee || customer.service_plan?.price || 0).toLocaleString()}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm">
                         <Link

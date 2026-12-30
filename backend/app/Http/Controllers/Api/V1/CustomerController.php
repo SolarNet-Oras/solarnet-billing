@@ -58,7 +58,7 @@ class CustomerController extends Controller
         
         // Pending self-service applications are handled through Tickets until
         // installation/binding approval. They must not appear as clients yet.
-        $query = Customer::with(['technician:id,name', 'servicePlan:id,name'])
+        $query = Customer::with(['technician:id,name', 'servicePlan:id,name,price,download_speed,upload_speed'])
             ->where('status', '!=', 'pending');
         
         // Search
@@ -193,6 +193,23 @@ class CustomerController extends Controller
         }
 
         $validated = $validator->validated();
+        // A selected service plan owns the recurring subscription price. Do
+        // not persist a browser-supplied zero (or another ad-hoc amount) when
+        // registering a customer with a billable plan.
+        if (filled($validated['service_plan_id'] ?? null)) {
+            $plan = ServicePlan::query()
+                ->whereKey($validated['service_plan_id'])
+                ->where('is_active', true)
+                ->first();
+            if (! $plan) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'The selected service plan is not active.',
+                    'errors' => ['service_plan_id' => ['Select an active service plan.']],
+                ], 422);
+            }
+            $validated['monthly_fee'] = $plan->price;
+        }
         $canonicalName = $this->canonicalCustomerName($validated['full_name']);
         $duplicate = Customer::query()
             ->select(['id', 'account_number', 'full_name'])
@@ -488,12 +505,20 @@ class CustomerController extends Controller
 
         $validated = $validator->validated();
         // The selected service plan is the authoritative recurring price. A
-        // zero monthly_fee can be left by installation onboarding, but must
-        // not make an assigned plan appear free or generate zero invoices.
+        // browser-supplied zero must not make an assigned plan appear free or
+        // generate a zero-fee customer record.
         if (array_key_exists('service_plan_id', $validated) && filled($validated['service_plan_id'])) {
             $plan = ServicePlan::query()->whereKey($validated['service_plan_id'])->where('is_active', true)->first();
             if ($plan) {
                 $validated['monthly_fee'] = $plan->price;
+            }
+        }
+        if (! array_key_exists('service_plan_id', $validated)
+            && array_key_exists('monthly_fee', $validated)
+            && $customer->service_plan_id) {
+            $customer->loadMissing('servicePlan');
+            if ($customer->servicePlan?->is_active) {
+                $validated['monthly_fee'] = $customer->servicePlan->price;
             }
         }
         if ($officeAdminOnly && array_key_exists('service_plan_id', $validated)) {

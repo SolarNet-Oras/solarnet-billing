@@ -279,7 +279,9 @@ class TicketWorkflowService
             if ($lease->customer_id && $lease->customer_id !== $customer->id) {
                 throw ValidationException::withMessages(['mac_address' => 'This DHCP lease is already bound to another customer.']);
             }
-            if (! $customer->service_plan_id) throw ValidationException::withMessages(['service_plan' => 'Select a service plan before approving installation.']);
+            $customer->loadMissing('servicePlan');
+            $servicePlan = $customer->servicePlan;
+            if (! $servicePlan) throw ValidationException::withMessages(['service_plan' => 'Select a service plan before approving installation.']);
 
             $customer->restore();
             $customer->forceFill([
@@ -287,6 +289,11 @@ class TicketWorkflowService
                 'status' => 'active', 'installation_date' => now()->toDateString(),
                 'technician_id' => $locked->assigned_to, 'router_id' => $lease->router_id,
                 'mac_address' => $lease->mac_address, 'mac_binding_status' => 'matched', 'ip_address' => $lease->ip_address,
+                // The selected plan is the source of truth at the point an
+                // installation becomes an active subscriber. Older pending
+                // applications could carry a zero fee even though a plan was
+                // selected, which made the customer list appear free.
+                'monthly_fee' => $servicePlan->price,
                 'notes' => trim((string) $customer->notes . "\nInstallation approved from ticket {$locked->ticket_number}. {$locked->installation_notes}"),
             ])->save();
             $lease->update([
