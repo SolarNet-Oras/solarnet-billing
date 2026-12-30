@@ -15,6 +15,7 @@ use App\Models\Setting;
 use App\Models\CollectorCustomerAssignment;
 use App\Models\Customer;
 use App\Models\CustomerCollectionPreference;
+use App\Models\DhcpLease;
 use App\Models\Payment;
 use App\Models\User;
 use App\Services\SmartCollectionPlannerService;
@@ -222,13 +223,72 @@ class CollectionPlannerController extends Controller
         $hex=str_replace(':','',$mac);
         abort_if(Customer::query()->where('id','!=',$evidence->customer_id)->whereNotNull('mac_address')
             ->whereRaw("upper(replace(replace(mac_address, ':', ''), '-', '')) = ?",[$hex])->exists(),422,'This MAC address already belongs to another customer.');
-        DB::transaction(function()use($evidence,$request,$data,$mac){
-            $evidence->customer->update(['mac_address'=>$mac,'mac_binding_status'=>'pending']);
+        $routerDetection = ['status'=>'waiting_for_match','router'=>null];
+        DB::transaction(function()use($evidence,$request,$data,$mac,$hex,&$routerDetection){
+            $customer = $evidence->customer->fresh();
+            $leases = DhcpLease::with('router:id,name')
+                ->where('is_current',true)
+                ->where('status','bound')
+                ->whereRaw("upper(replace(replace(mac_address, ':', ''), '-', '')) = ?",[$hex])
+                ->lockForUpdate()
+                ->get();
+
+            // Prefer the customer's already configured router when a MAC is
+            // visible on more than one local lease. Otherwise only a single
+            // exact lease is safe to auto-bind; ambiguity remains staged for
+            // the next DHCP sync/administrator review.
+            $selectedLease = null;
+            if ($customer?->router_id) {
+                $configuredRouterMatches = $leases->where('router_id',$customer->router_id);
+                if ($configuredRouterMatches->count() === 1) {
+                    $selectedLease = $configuredRouterMatches->first();
+                }
+            }
+            if (!$selectedLease && $leases->count() === 1) {
+                $selectedLease = $leases->first();
+            }
+
+            if ($selectedLease && filled($selectedLease->customer_id) && $selectedLease->customer_id !== $customer->id) {
+                abort(422,'This MAC address is currently assigned to another customer on the detected router.');
+            }
+
+            $customerUpdates = [
+                'mac_address'=>$mac,
+                'mac_binding_status'=>$selectedLease ? 'matched' : 'waiting_for_match',
+            ];
+            if ($selectedLease) {
+                $customerUpdates['router_id'] = $selectedLease->router_id;
+                $customerUpdates['ip_address'] = $selectedLease->ip_address;
+                $routerDetection = [
+                    'status'=>'matched',
+                    'router'=>$selectedLease->router?->only(['id','name']),
+                    'ip_address'=>$selectedLease->ip_address,
+                ];
+                $selectedLease->update([
+                    'customer_id'=>$customer->id,
+                    'is_matched'=>true,
+                    'match_source'=>'mac_address',
+                    'match_note'=>'Exact MAC verified by administrator and matched to a current bound DHCP lease.',
+                ]);
+            } elseif ($leases->count() > 1) {
+                $routerDetection['status'] = 'ambiguous';
+            }
+
+            $customer->update($customerUpdates);
             $evidence->update(['status'=>'approved','verified_mac_address'=>$mac,'reviewed_by'=>$request->user()->id,
                 'reviewed_at'=>now(),'review_notes'=>$data['review_notes']??null]);
         });
         $retention->purgeRouterLabelPhoto($evidence->fresh());
-        return response()->json(['message'=>'MAC address verified and saved. Network binding remains subject to the existing safe synchronization process.','evidence'=>$evidence->fresh()]);
+        $message = $routerDetection['status'] === 'matched'
+            ? 'MAC address verified and saved. The customer was matched to the detected router automatically.'
+            : ($routerDetection['status'] === 'ambiguous'
+                ? 'MAC address verified and saved. Multiple routers report this MAC, so router binding remains pending for safe review.'
+                : 'MAC address verified and saved. Router binding will be assigned when one exact current DHCP lease appears.');
+        return response()->json([
+            'message'=>$message,
+            'router_detection'=>$routerDetection,
+            'evidence'=>$evidence->fresh(['customer.router']),
+        ]);
     }
 
     public function adminIndex(): JsonResponse
@@ -262,7 +322,7 @@ class CollectionPlannerController extends Controller
             'location_deferrals_today'=>CollectionLocationDeferral::with(['collector:id,name','customer:id,full_name,account_number,address'])
                 ->whereDate('deferred_at',now(config('app.timezone','Asia/Manila')))->latest('deferred_at')->get(),
             'registration_evidence'=>tap(
-                CollectionRegistrationEvidence::with(['collector:id,name','customer:id,full_name,account_number,email,contact_number,mac_address'])
+                CollectionRegistrationEvidence::with(['collector:id,name','customer:id,full_name,account_number,email,contact_number,mac_address,router_id','customer.router:id,name'])
                     ->latest()->limit(200)->get(),
                 function ($evidence): void {
                     $evidence->each(fn ($item) => $item->setAttribute(
