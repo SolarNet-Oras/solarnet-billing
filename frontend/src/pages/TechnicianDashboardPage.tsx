@@ -246,7 +246,7 @@ export default function TechnicianDashboardPage({ dedicatedTab }: TechnicianDash
 
   // Poll in the background without toggling page loading states or replacing
   // the active tab, filters, ticket forms, or selected client.
-  useLiveDataRefresh(loadWorkspace, { intervalMs: 2_000 });
+  useLiveDataRefresh(loadWorkspace, { intervalMs: 15_000 });
 
   const markTicketSeen = useCallback(async (ticketId: string): Promise<void> => {
     if (seenTicketIds.current.has(ticketId)) return;
@@ -282,7 +282,7 @@ export default function TechnicianDashboardPage({ dedicatedTab }: TechnicianDash
     void loadMonitor();
   }, [loadMonitor, tab]);
 
-  useLiveDataRefresh(loadMonitor, { enabled: tab === 'traffic', intervalMs: 2_000 });
+  useLiveDataRefresh(loadMonitor, { enabled: tab === 'traffic', intervalMs: 5_000 });
 
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase();
