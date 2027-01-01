@@ -61,7 +61,7 @@ type FinancialReport = {
   salaries: { released_total: number; rows: Array<{ employee: string; email: string | null; pay_date: string | null; status: string; gross_pay: number; deductions: number; net_pay: number; release_method: string | null; released_at: string | null; role_names: string[] }>; by_person: Array<{ person: string; role_group: 'employees' | 'administrators' | 'super_administrators'; role_names: string[]; amount: number; records: number }>; by_role_group: Array<{ role_group: 'employees' | 'administrators' | 'super_administrators'; amount: number; people: number }> };
   cash_advances: { total: number; rows: Array<{ date: string | null; description: string; amount: number; payment_method: string | null; recorder: string | null; notes: string | null }> };
   cash_out: { total: number; rows: Array<{ date: string | null; description: string; amount: number; payment_method: string | null; recorder: string | null; notes: string | null }> };
-  paymongo_outflows: { total: number; external_expense_total: number; internal_transfer_total: number; rows: Array<{ id: string; date: string | null; category: string; description: string; transfer_purpose: string | null; amount: number; recipient: string | null; institution: string | null; reference: string | null; recorder: string | null; notes: string | null; classification: 'expense' | 'internal_transfer'; destination_wallet: string | null; can_complete_internal_transfer: boolean }> };
+  paymongo_outflows: { total: number; external_expense_total: number; internal_transfer_total: number; rows: Array<{ id: string; date: string | null; category: string; description: string; transfer_purpose: string | null; amount: number; recipient: string | null; institution: string | null; reference: string | null; recorder: string | null; notes: string | null; classification: 'expense' | 'internal_transfer'; destination_wallet: string | null; can_classify: boolean; can_complete_internal_transfer: boolean }> };
   enabled_wallets: { bpi: boolean; landbank: boolean };
   profit: { revenue: number; operating_expenses: number; operating_profit: number; cash_movement_after_paymongo_outflows: number; status: 'profitable' | 'loss' | 'break_even' };
   birdseye: { headline: string; improvements: string[] };
@@ -409,25 +409,59 @@ function FinancialReportCharts({ report }: { report: FinancialReport }): React.J
   </section>;
 }
 
+function PaymongoClassificationPanel({ report, onChanged }: { report: FinancialReport; onChanged: () => void }): React.JSX.Element {
+  type Destination = 'expense' | 'cash' | 'gcash' | 'bpi' | 'landbank' | 'check';
+  const [rowId, setRowId] = useState<string | null>(null);
+  const [destination, setDestination] = useState<Destination>('expense');
+  const [reference, setReference] = useState('');
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const wallets = (['cash', 'gcash', 'bpi', 'landbank', 'check'] as const).filter((wallet) => wallet === 'cash' || wallet === 'gcash' || wallet === 'check' || (wallet === 'bpi' ? report.enabled_wallets.bpi : report.enabled_wallets.landbank));
+  const label = (wallet: Destination): string => wallet === 'expense' ? 'External expense' : wallet === 'bpi' ? 'BPI' : wallet === 'landbank' ? 'Landbank' : wallet === 'gcash' ? 'GCash' : wallet === 'check' ? 'Check wallet' : 'Cash';
+  const save = async (): Promise<void> => {
+    if (!rowId) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.post(`/financial-monitoring/paymongo-outflows/${rowId}/classify`, {
+        classification: destination === 'expense' ? 'expense' : 'transfer',
+        destination_wallet: destination === 'expense' ? null : destination,
+        reference: reference.trim() || null,
+        notes: notes.trim() || null,
+      });
+      setRowId(null);
+      setReference('');
+      setNotes('');
+      onChanged();
+    } catch (requestError: any) {
+      setError(requestError.response?.data?.message || 'Could not classify this PayMongo outflow.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const rows = report.paymongo_outflows.rows.filter((row) => row.can_classify);
+  if (!rows.length) return <></>;
+  return <section className="mt-4 rounded-xl border border-border bg-card p-3"><div className="mb-3"><h3 className="font-semibold text-foreground">PayMongo routing review</h3><p className="mt-1 text-xs text-muted-foreground">Choose the final wallet for each Send Funds transaction. External expenses remain expenses; every choice and note is appended to the audit log.</p></div>{error && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">{error}</p>}<div className="divide-y divide-border rounded-lg border border-border">{rows.map((row) => <div key={row.id} className="p-3 text-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><b className="text-foreground">{row.description}</b><span className="block text-xs text-muted-foreground">{row.date || '—'}{[row.recipient, row.institution, row.reference].filter(Boolean).length ? ` · ${[row.recipient, row.institution, row.reference].filter(Boolean).join(' · ')}` : ''}</span><span className="mt-1 block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{row.classification === 'internal_transfer' ? `Internal transfer${row.destination_wallet ? ` → ${row.destination_wallet}` : ''}` : 'Expense / external outflow'}</span></div><b className="shrink-0 text-foreground">{formatPHP(row.amount)}</b></div>{rowId === row.id ? <div className="mt-3 rounded-lg bg-muted p-3"><label className="block text-xs font-semibold text-foreground">Route / classification<select value={destination} onChange={(event) => setDestination(event.target.value as Destination)} className="mt-1 w-full rounded border border-input bg-background p-2 text-xs text-foreground"><option value="expense">External expense</option>{wallets.map((wallet) => <option key={wallet} value={wallet}>{label(wallet)}</option>)}</select></label><label className="mt-2 block text-xs font-semibold text-foreground">Reference (optional)<input value={reference} onChange={(event) => setReference(event.target.value)} className="mt-1 w-full rounded border border-input bg-background p-2 text-xs text-foreground" placeholder="Deposit or transfer reference" /></label><label className="mt-2 block text-xs font-semibold text-foreground">Note (optional)<input value={notes} onChange={(event) => setNotes(event.target.value)} className="mt-1 w-full rounded border border-input bg-background p-2 text-xs text-foreground" placeholder="Why this outflow was routed" /></label><div className="mt-3 flex gap-2"><button type="button" disabled={busy} onClick={() => void save()} className="rounded bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-50">{busy ? 'Saving…' : 'Save classification'}</button><button type="button" disabled={busy} onClick={() => setRowId(null)} className="rounded border border-input px-3 py-1.5 text-xs font-semibold text-foreground">Cancel</button></div></div> : <button type="button" onClick={() => { setRowId(row.id); setDestination('expense'); setError(''); }} className="mt-3 rounded border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20">Route funds / add note</button>}</div>)}</div></section>;
+}
+
 function FinancialReportDialog({ report, onClose, onChanged }: { report: FinancialReport; onClose: () => void; onChanged: () => void }): React.JSX.Element {
+  type TransferDestination = 'expense' | 'cash' | 'gcash' | 'bpi' | 'landbank' | 'check';
   const [transferRowId, setTransferRowId] = useState<string | null>(null);
-  const [transferDestination, setTransferDestination] = useState<'bpi' | 'landbank'>('bpi');
+  const [transferDestination, setTransferDestination] = useState<TransferDestination>('expense');
   const [transferReference, setTransferReference] = useState('');
   const [transferNotes, setTransferNotes] = useState('');
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferError, setTransferError] = useState('');
-  const availableTransferWallets = (['bpi', 'landbank'] as const).filter((wallet) => report.enabled_wallets[wallet]);
+  const availableTransferWallets = (['cash', 'gcash', 'bpi', 'landbank', 'check'] as const).filter((wallet) => wallet === 'cash' || wallet === 'gcash' || wallet === 'check' || (wallet === 'bpi' ? report.enabled_wallets.bpi : report.enabled_wallets.landbank));
 
-  const completeInternalTransfer = async (rowId: string): Promise<void> => {
+  const classifyPaymongoOutflow = async (rowId: string): Promise<void> => {
     setTransferBusy(true);
     setTransferError('');
     try {
-      if (!availableTransferWallets.includes(transferDestination)) {
-        setTransferError('Enable BPI or Landbank in payment settings before completing this transfer.');
-        return;
-      }
-      await api.post(`/financial-monitoring/paymongo-outflows/${rowId}/complete-internal-transfer`, {
-        destination_wallet: transferDestination,
+      await api.post(`/financial-monitoring/paymongo-outflows/${rowId}/classify`, {
+        classification: transferDestination === 'expense' ? 'expense' : 'transfer',
+        destination_wallet: transferDestination === 'expense' ? null : transferDestination,
         reference: transferReference.trim() || null,
         notes: transferNotes.trim() || null,
       });
@@ -436,11 +470,13 @@ function FinancialReportDialog({ report, onClose, onChanged }: { report: Financi
       setTransferNotes('');
       onChanged();
       } catch (requestError: any) {
-      setTransferError(requestError.response?.data?.message || 'Could not complete the internal transfer.');
+      setTransferError(requestError.response?.data?.message || 'Could not classify the PayMongo outflow.');
       } finally {
       setTransferBusy(false);
     }
   };
+  // Kept as a compatibility alias for the legacy BPI/Landbank row action.
+  const completeInternalTransfer = classifyPaymongoOutflow;
 
   const printReport = (): void => {
     document.body.classList.add('financial-report-printing');
@@ -456,6 +492,7 @@ function FinancialReportDialog({ report, onClose, onChanged }: { report: Financi
         <MonthEndSummary report={report} />
         <FinancialReportCharts report={report} />
         <SalaryTotalsSection salaries={report.salaries} />
+        <PaymongoClassificationPanel report={report} onChanged={onChanged} />
         <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(18rem,.75fr)]"><section className="rounded-xl border border-border bg-background p-3"><h3 className="font-semibold text-foreground">Bird’s-eye view</h3><p className={`mt-1 text-sm font-bold ${resultClass}`}>{report.birdseye.headline}</p><dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2"><div><dt className="text-muted-foreground">Revenue</dt><dd className="font-bold text-foreground">{formatPHP(report.profit.revenue)}</dd></div><div><dt className="text-muted-foreground">Operating expenses + fees</dt><dd className="font-bold text-foreground">{formatPHP(report.profit.operating_expenses)}</dd></div><div><dt className="text-muted-foreground">PayMongo outflows</dt><dd className="font-bold text-foreground">{formatPHP(report.paymongo_outflows.total)}<span className="block text-[11px] font-normal text-muted-foreground">External expenses {formatPHP(report.paymongo_outflows.external_expense_total)} · Internal transfers {formatPHP(report.paymongo_outflows.internal_transfer_total)}</span></dd></div><div><dt className="text-muted-foreground">Cash movement after external outflows</dt><dd className={`font-bold ${report.profit.cash_movement_after_paymongo_outflows < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{formatPHP(report.profit.cash_movement_after_paymongo_outflows)}</dd></div></dl><ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground">{report.birdseye.improvements.map((item) => <li key={item}>{item}</li>)}</ul></section><section className="rounded-xl border border-border bg-background p-3"><h3 className="font-semibold text-foreground">Daily movement</h3><FinanceMetricsGraph metrics={report.daily_metrics} /></section></div>
         <ReportSection title="Payments received" total={formatPHP(report.payments.total_collected)}><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="bg-muted text-muted-foreground"><tr><th className="p-2">Date</th><th className="p-2">Channel / customer</th><th className="p-2">Invoice</th><th className="p-2">Method</th><th className="p-2 text-right">Gross</th><th className="p-2 text-right">Fee</th><th className="p-2 text-right">Net</th></tr></thead><tbody>{report.payments.rows.length ? report.payments.rows.map((row, index) => <tr key={`${row.payment_number}-${index}`} className="border-t border-border"><td className="p-2 text-muted-foreground">{formatAnomalyDate(row.date)}</td><td className="p-2"><b className="text-foreground">{row.channel === 'paymongo' ? 'PayMongo' : row.channel === 'cash' ? 'Cash' : row.channel.replaceAll('_', ' ')}</b><span className="block text-muted-foreground">{row.customer_name || 'Customer unavailable'} · {row.account_number || '—'}</span></td><td className="p-2 text-muted-foreground">{row.invoice_number || row.payment_number || '—'}</td><td className="p-2 uppercase text-muted-foreground">{row.method || row.channel}</td><td className="p-2 text-right font-semibold text-foreground">{formatPHP(row.amount)}</td><td className="p-2 text-right text-red-600 dark:text-red-400">{row.fee ? `−${formatPHP(row.fee)}` : '—'}</td><td className="p-2 text-right font-semibold text-emerald-600 dark:text-emerald-400">{formatPHP(row.net)}</td></tr>) : <tr><td colSpan={7} className="p-4 text-center text-muted-foreground">No payments recorded for this month.</td></tr>}</tbody></table></div></ReportSection>
         <div className="mt-4 grid gap-4 lg:grid-cols-2"><ReportSection title="Expenses by category" total={formatPHP(report.expenses.total)}><div className="space-y-2">{report.expenses.breakdown.length ? report.expenses.breakdown.map((row) => <div key={row.category} className="flex items-center justify-between gap-3 rounded-lg bg-background p-2 text-sm"><span className="text-foreground">{row.category}<small className="ml-2 text-xs text-muted-foreground">{row.count} record{row.count === 1 ? '' : 's'}</small></span><b className="text-foreground">{formatPHP(row.amount)}</b></div>) : <p className="text-sm text-muted-foreground">No expenses recorded.</p>}</div><h4 className="mt-4 text-xs font-bold uppercase tracking-wide text-muted-foreground">Spent from each wallet</h4><div className="mt-2 grid gap-2 sm:grid-cols-2">{report.expenses.wallet_breakdown.length ? report.expenses.wallet_breakdown.map((row) => <div key={row.wallet} className="rounded-lg border border-border bg-background p-2"><p className="text-xs capitalize text-muted-foreground">{row.wallet.replaceAll('_', ' ')}</p><p className="font-bold text-foreground">{formatPHP(row.amount)}</p><p className="text-[11px] text-muted-foreground">{row.count} record{row.count === 1 ? '' : 's'}</p></div>) : <p className="text-xs text-muted-foreground">No wallet expense records.</p>}</div></ReportSection><ReportSection title="Salary by employee" total={formatPHP(report.salaries.released_total)}><div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-xs"><thead className="bg-muted text-muted-foreground"><tr><th className="p-2">Employee</th><th className="p-2">Pay date</th><th className="p-2">Status</th><th className="p-2 text-right">Net pay</th></tr></thead><tbody>{report.salaries.rows.length ? report.salaries.rows.map((row, index) => <tr key={`${row.employee}-${row.pay_date}-${index}`} className="border-t border-border"><td className="p-2 text-foreground">{row.employee}<span className="block text-muted-foreground">{row.email || ''}</span></td><td className="p-2 text-muted-foreground">{row.pay_date || '—'}</td><td className="p-2 capitalize text-muted-foreground">{row.status}</td><td className="p-2 text-right font-semibold text-foreground">{formatPHP(row.net_pay)}</td></tr>) : <tr><td colSpan={4} className="p-4 text-center text-muted-foreground">No payroll disbursements scheduled or released.</td></tr>}</tbody></table></div></ReportSection></div>

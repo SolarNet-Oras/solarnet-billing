@@ -10,6 +10,7 @@ use App\Services\FinancialMonitoringService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class FinancialMonitoringController extends Controller
 {
@@ -124,6 +125,103 @@ class FinancialMonitoringController extends Controller
 
         return response()->json([
             'message' => 'PayMongo funds classified as an internal transfer and added to the selected wallet.',
+            'data' => $entry,
+        ]);
+    }
+
+    /**
+     * Explicitly classify a provider-confirmed PayMongo Send Funds record.
+     *
+     * Provider webhooks create the immutable financial fact first. This
+     * management-only action records where the money ultimately belongs (or
+     * that it was an external expense) without changing the amount or
+     * provider reference. Every classification is append-only in the money
+     * flow audit log, so a later correction is still traceable.
+     */
+    public function classifyPaymongoOutflow(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate([
+            'classification' => ['required', 'in:expense,transfer'],
+            'destination_wallet' => ['nullable', 'required_if:classification,transfer', 'in:cash,gcash,bpi,landbank,check'],
+            'reference' => ['nullable', 'string', 'max:120'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $destination = $data['classification'] === 'transfer'
+            ? $data['destination_wallet']
+            : null;
+
+        if ($destination) {
+            $this->assertWalletEnabled($destination);
+        }
+
+        $entry = DB::transaction(function () use ($request, $data, $destination, $id): FinancialEntry {
+            $entry = FinancialEntry::query()->lockForUpdate()->findOrFail($id);
+            $previousEffect = $entry->effect_type ?: ($entry->type === 'expense' ? 'expense' : 'cash_in');
+            $previousDestination = $entry->destination_wallet;
+
+            abort_unless(
+                $entry->source_wallet === 'paymongo'
+                    && strtolower(trim((string) $entry->category)) === 'paymongo send funds',
+                422,
+                'Only a provider-confirmed PayMongo Send Funds record can be classified here.',
+            );
+
+            $newEffect = $data['classification'] === 'transfer' ? 'transfer' : 'expense';
+            $destinationLabel = $destination ? match ($destination) {
+                'bpi' => 'BPI',
+                'landbank' => 'Landbank',
+                'gcash' => 'GCash',
+                'check' => 'Check wallet',
+                default => 'Cash',
+            } : 'External expense';
+            $auditNote = sprintf(
+                '[PayMongo outflow classified %s by %s] %s%s%s.',
+                now('Asia/Manila')->toDateTimeString(),
+                $request->user()?->name ?: 'System user',
+                $destinationLabel,
+                filled($data['reference'] ?? null) ? ' · Reference '.trim($data['reference']) : '',
+                filled($data['notes'] ?? null) ? ' · '.trim($data['notes']) : '',
+            );
+
+            $entry->update([
+                'effect_type' => $newEffect,
+                'destination_wallet' => $destination,
+                'notes' => trim(($entry->notes ? $entry->notes."\n" : '').$auditNote),
+            ]);
+
+            MoneyFlowLog::create([
+                'tenant_id' => $entry->tenant_id,
+                'event_type' => 'paymongo_outflow_classified',
+                'source_type' => FinancialEntry::class,
+                'source_id' => $entry->id,
+                'amount' => $entry->amount,
+                'payment_method' => 'paymongo',
+                'effect_type' => $newEffect,
+                'source_wallet' => 'paymongo',
+                'destination_wallet' => $destination,
+                'occurred_at' => now('UTC'),
+                'recorded_by' => $request->user()?->id,
+                'metadata' => [
+                    'financial_entry_id' => $entry->id,
+                    'previous_effect_type' => $previousEffect,
+                    'previous_destination_wallet' => $previousDestination,
+                    'classification' => $data['classification'],
+                    'provider_transaction_id' => $entry->provider_transaction_id,
+                    'provider_reference_number' => $entry->provider_reference_number,
+                    'reference' => $data['reference'] ?? null,
+                    'notes' => $data['notes'] ?? null,
+                ],
+                'idempotency_key' => 'paymongo-classification:'.Str::uuid(),
+            ]);
+
+            return $entry->fresh('recorder:id,name');
+        });
+
+        return response()->json([
+            'message' => $data['classification'] === 'transfer'
+                ? 'PayMongo funds routed to the selected wallet and recorded as an internal transfer.'
+                : 'PayMongo outflow kept as an external expense with the note recorded.',
             'data' => $entry,
         ]);
     }

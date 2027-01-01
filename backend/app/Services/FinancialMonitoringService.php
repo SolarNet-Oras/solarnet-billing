@@ -521,6 +521,7 @@ class FinancialMonitoringService
             'transfer_purpose' => $entry->transfer_purpose,
             'classification' => $effect($entry) === 'transfer' ? 'internal_transfer' : 'expense',
             'destination_wallet' => $entry->destination_wallet,
+            'can_classify' => strtolower(trim((string) $entry->category)) === 'paymongo send funds',
             'can_complete_internal_transfer' => $effect($entry) === 'expense'
                 && strtolower(trim((string) $entry->category)) === 'paymongo send funds'
                 && self::isSolarNetInternalBankInstitution($entry->external_recipient_institution)
